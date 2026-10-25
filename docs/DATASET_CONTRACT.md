@@ -8,7 +8,7 @@ Keep the shared, non-image metadata together under datasets/splits:
 
 - manifest.csv: one row per usable image with portable relative path, label, contiguous class index, split, file SHA-256, duplicate-group ID, and dimensions.
 - dataset_contract.json: dataset version/fingerprint, manifest hash, class order/mapping, split counts, seed, target ratios, and selected variant.
-- class_names.json: class names and the shared class-to-index mapping.
+- class_names.json: EDA-verified class names and shared class-to-index mapping; this file may exist while the image manifest is pending.
 - split_warnings.json: small-class warnings; resolve the evaluation policy before training.
 
 The canonical manifest columns are `path,label,class_index,split,sha256,group_id`; optional `width,height` columns may follow. `path` is relative to the selected `color/` root and always uses `/`. The current training reader validates this schema and both CNN/MobileNetV2 configurations point at the same `datasets/splits/manifest.csv`.
@@ -26,11 +26,13 @@ The generator first compares the real filename inventory against both EDA export
 
 `class_names.json` may be shared after its order is verified against EDA, even while the image-level manifest remains pending. The dataset contract, manifest fingerprint, and image checksums must only be generated from the actual image tree.
 
+After a dataset custodian publishes the canonical metadata, each training machine can run `python scripts/validate_dataset.py --dataset-root <local-color-root>` to verify that its local tree matches the shared class map, manifest and contract. Use `--verify-hashes` for a full per-image SHA-256 pass. A collaborator must not generate an independent local split.
+
 ## Evaluation contract
 
 Both models consume the same manifest and its ordered class mapping. Evaluation uses only rows marked `test`; reported metrics include test loss/accuracy, macro precision/recall/F1, per-class precision/recall/F1/support, and a confusion matrix whose row/column order is `class_names`. Validation data is for model selection; test metrics are for final evaluation.
 
-Do not put image data, checkpoints, or trained model files in Git. The current .gitignore ignores datasets/splits wholesale; while Antigravity owns that file, no edit is made. A later reviewed ignore-rule change must allow these specific portable metadata files while continuing to exclude temporary split outputs.
+Do not put image data, checkpoints, or trained model files in Git. `.gitignore` allows the canonical metadata files (`dataset_contract.json`, `class_names.json`, `manifest.csv`, `split_warnings.json`) under `datasets/splits/` while ignoring other generated split contents.
 
 ## Portability and verification
 

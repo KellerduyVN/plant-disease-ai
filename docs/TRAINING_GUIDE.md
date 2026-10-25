@@ -27,7 +27,7 @@ Machine A hiện có RTX 4060 Laptop GPU nhưng TensorFlow chưa được cài/k
 
 ## Trạng thái dataset contract
 
-FAST EDA đã được xác nhận chạy trên Kaggle, nhưng FAST EDA không tạo split manifest. `datasets/splits/manifest.csv`, `dataset_contract.json` và `class_names.json` chưa có trong working tree: trạng thái là **MANIFEST PENDING**. Không chạy training cho tới khi notebook preprocessing tạo contract/manifest thật và cả hai máy dùng chính xác cùng các file đó.
+FAST EDA đã được xác nhận chạy trên Kaggle, nhưng FAST EDA không tạo split manifest. `datasets/splits/class_names.json` đã được khóa từ EDA; `manifest.csv` và `dataset_contract.json` chưa được sinh từ ảnh thực: trạng thái là **MANIFEST_PENDING_DATASET**. Không chạy training cho tới khi canonical manifest/contract được tạo và cả hai máy dùng chính xác cùng các file đó. Kiểm tra cục bộ bằng `python scripts/validate_dataset.py --dataset-root "$env:PLANTVILLAGE_ROOT"`.
 
 ---
 
@@ -57,7 +57,7 @@ Máy Windows native có thể chạy TensorFlow CPU. GPU training TensorFlow hi�
 2. Trong panel **Input**, chọn **Add Input**, tìm dataset PlantVillage mà nhóm được phép sử dụng, rồi bấm **Add**. Dữ liệu sẽ được mount read-only dưới `/kaggle/input/`.
 3. Tải `notebooks/01_dataset_eda.ipynb` lên notebook bằng **File → Import Notebook** (hoặc mở notebook đã upload vào Kaggle). Notebook EDA tự dò các thư mục input phổ biến. Nếu không tìm đúng dataset, sửa dòng `DATASET_ROOT=find_dataset_root()` thành thư mục cụ thể hiển thị trong panel Input.
 4. Chạy **Run All** để thực thi tuần tự. GPU không cần cho EDA hay preprocessing. Kaggle có thể xếp hàng khi GPU đang bận; GPU bật ở **Settings → Accelerator → GPU** khi tới sprint training, sau đó session có thể khởi động lại. Xem [Kaggle Notebooks](https://www.kaggle.com/docs/notebooks) để biết giao diện/tùy chọn hiện hành.
-5. Chạy `notebooks/02_preprocessing.ipynb` sau EDA để tạo manifest split. Kết quả ghi trong `/kaggle/working/datasets/processed/eda/` và có thể tải xuống từ panel Output hoặc lưu phiên bản notebook.
+5. `notebooks/02_preprocessing.ipynb` là notebook kiểm tra/preprocessing và có thể sinh kết quả trong Kaggle session. Không dùng mỗi output notebook làm chuẩn chung nếu chưa đối chiếu contract. Người quản lý dataset cần tạo/kiểm tra một canonical manifest từ danh sách ảnh thật bằng `python scripts/build_dataset_manifest.py`, phát hành cùng contract/mapping, rồi hai máy chỉ xác thực và dùng cùng bản đó; không tự chia lại ở máy B.
 
 ## Dữ liệu và giới hạn
 

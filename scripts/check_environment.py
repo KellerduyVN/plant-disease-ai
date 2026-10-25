@@ -52,7 +52,7 @@ def environment_report():
     git_root = command_output(["git", "-C", str(ROOT), "rev-parse", "--show-toplevel"])
     branch = command_output(["git", "-C", str(ROOT), "branch", "--show-current"]) if git_root else None
     remotes = command_output(["git", "-C", str(ROOT), "remote", "-v"]) if git_root else None
-    dataset_root = Path(os.environ.get("PLANTVILLAGE_ROOT", ROOT / "datasets" / "raw"))
+    dataset_root = Path(os.environ.get("PLANTVILLAGE_ROOT", ROOT / "datasets" / "raw" / "color"))
     tensorflow_gpu = None
     if versions["tensorflow"]:
         try:
