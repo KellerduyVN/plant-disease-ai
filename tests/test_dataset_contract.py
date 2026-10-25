@@ -104,6 +104,27 @@ class DatasetContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "conflicting labels"):
                 validate_manifest(self._write(root, rows), root, verify_files=False)
 
+    def test_review_required_contract_cannot_start_training(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "color"
+            rows = []
+            for index, split in enumerate(("train", "validation", "test")):
+                label_dir = root / "class_a"
+                label_dir.mkdir(parents=True, exist_ok=True)
+                image = label_dir / f"{index}.png"
+                Image.new("RGB", (4, 4), (index * 50, 0, 0)).save(image)
+                rows.append({"path": f"class_a/{index}.png", "label": "class_a", "class_index": 0,
+                             "split": split, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+                             "group_id": f"g{index}"})
+            manifest = self._write(Path(tmp), rows)
+            validation = validate_manifest(manifest, root, verify_files=True)
+            contract_path = write_dataset_contract(Path(tmp), validation)
+            contract = json.loads(contract_path.read_text(encoding="utf-8"))
+            contract["release_status"] = "REVIEW_REQUIRED"
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not released"):
+                _read_verified_manifest(manifest, root)
+
 
 if __name__ == "__main__":
     unittest.main()

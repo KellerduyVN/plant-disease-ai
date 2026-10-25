@@ -1,5 +1,7 @@
 import tempfile
 import unittest
+import os
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -123,7 +125,77 @@ class EdaScanTests(unittest.TestCase):
             deep = eda_scan.deep_scan(inventory, logger=None, progress_every=1)
             self.assertEqual(len(deep["errors"]), 1)
             self.assertEqual(len(deep["duplicates"]), 1)
-            self.assertTrue(deep["near_duplicates"])
+            self.assertEqual(deep["near_duplicates"], [])
+            self.assertEqual(deep["near_duplicate_pairs"], [])
+
+    def test_deep_cache_is_reused_only_after_source_hash_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "color"
+            folder = root / "class_a"
+            folder.mkdir(parents=True)
+            image_path = folder / "one.bmp"
+            Image.new("RGB", (16, 16), "red").save(image_path)
+            cache = Path(tmp) / "deep-cache.json"
+            inventory = eda_scan.fast_inventory(root, logger=None)
+            cache_source_id = "test/plantvillage@v1"
+            first = eda_scan.deep_scan(inventory, logger=None, cache_path=cache,
+                                       cache_source_id=cache_source_id)
+            self.assertEqual(first["cache_status"], "miss")
+            self.assertTrue(cache.is_file())
+
+            with patch.object(eda_scan.Image, "open", side_effect=AssertionError("cache hit must not decode")), \
+                    patch.object(eda_scan, "_sha256_file", side_effect=AssertionError("cache hit must not hash")):
+                second = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                            cache_source_id=cache_source_id)
+            self.assertEqual(second["cache_status"], "hit")
+            self.assertEqual(first["dataset_fingerprint"], second["dataset_fingerprint"])
+
+            Image.new("RGB", (16, 16), "blue").save(image_path)
+            third = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                       cache_source_id=cache_source_id)
+            self.assertEqual(third["cache_status"], "miss")
+            self.assertNotEqual(second["dataset_fingerprint"], third["dataset_fingerprint"])
+
+            stat_before = image_path.stat()
+            Image.new("RGB", (16, 16), "green").save(image_path)
+            self.assertEqual(image_path.stat().st_size, stat_before.st_size)
+            os.utime(image_path, ns=(stat_before.st_atime_ns, stat_before.st_mtime_ns))
+            stat_only = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                           cache_source_id=cache_source_id)
+            self.assertEqual(stat_only["cache_status"], "hit")
+            strict = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                        verify_cache_hashes=True, cache_source_id=cache_source_id)
+            self.assertEqual(strict["cache_status"], "miss")
+
+    def test_deep_cache_rejects_corrupt_payload_and_algorithm_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "color"
+            folder = root / "class_a"
+            folder.mkdir(parents=True)
+            Image.new("RGB", (16, 16), "red").save(folder / "one.png")
+            cache = Path(tmp) / "deep-cache.json"
+            inventory = eda_scan.fast_inventory(root, logger=None)
+            cache_source_id = "test/plantvillage@v1"
+            eda_scan.deep_scan(inventory, logger=None, cache_path=cache,
+                               cache_source_id=cache_source_id)
+
+            payload = json.loads(cache.read_text(encoding="utf-8"))
+            payload["near_duplicate_algorithm_version"] += 1
+            payload.pop("cache_sha256")
+            payload["cache_sha256"] = eda_scan._cache_digest(payload)
+            cache.write_text(json.dumps(payload), encoding="utf-8")
+            rebuilt = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                         cache_source_id=cache_source_id)
+            self.assertEqual(rebuilt["cache_status"], "miss")
+
+            cache.write_text("{invalid", encoding="utf-8")
+            rebuilt = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                         cache_source_id=cache_source_id)
+            self.assertEqual(rebuilt["cache_status"], "miss")
+
+            rebuilt = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                         cache_source_id="test/plantvillage@v2")
+            self.assertEqual(rebuilt["cache_status"], "miss")
 
 
 if __name__ == "__main__":

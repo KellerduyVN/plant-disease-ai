@@ -122,7 +122,8 @@ Mặc định không chạy. Trước split/train, đổi DEEP_EDA thành True r
 if DEEP_EDA:
     deep = deep_scan(inventory, logger=print)
     deep_summary = {'valid_images': len(deep['records']), 'corrupt_images': deep['errors'],
-                    'exact_duplicate_groups': deep['duplicates'], 'near_duplicate_groups': deep['near_duplicates'],
+                    'exact_duplicate_groups': deep['duplicates'],
+                    'near_duplicate_candidate_pairs': deep['near_duplicate_pairs'],
                     'image_size_counts': dict(Counter(f\"{r['size'][0]}x{r['size'][1]}\" for r in deep['records'])),
                     'elapsed_seconds': deep['elapsed_seconds'], 'hamming_threshold': 5}
     (OUTPUT_DIR/'deep_eda.json').write_text(json.dumps(deep_summary, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -139,141 +140,21 @@ target = Path(__file__).resolve().parents[1] / "notebooks" / "01_dataset_eda.ipy
 target.write_text(json.dumps(notebook, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"Updated {target}")
 
+
 prep = [
-    markdown("""# PlantVillage — Tiền xử lý và manifest dùng chung
+    markdown("""# PlantVillage — chuẩn bị dữ liệu cho huấn luyện
 
-Notebook chỉ chọn nhánh color, kiểm tra toàn bộ ảnh ở chế độ DEEP trước khi tạo manifest. Manifest dùng đường dẫn tương đối, mapping lớp cố định và cùng một seed để hai máy dùng chung chính xác split. Đây là bước nặng hơn FAST EDA; không chạy training trong notebook này."""),
-    code(scanner + """
-import csv, json, hashlib, random, time
-from collections import Counter, defaultdict
-from pathlib import Path
-from PIL import Image, ImageOps
+Notebook này **không tự chia tập và không sinh manifest/contract**. Hai máy huấn luyện phải dùng cùng một manifest canonical đã deep-scan, kiểm tra duplicate, quarantine và duyệt. Không chạy code chia dữ liệu cũ hoặc tự tạo manifest trên từng máy.
 
-OUTPUT_DIR = Path('/kaggle/working/datasets/processed/eda') if Path('/kaggle/working').exists() else Path('datasets/processed/eda')
-SPLIT_DIR = OUTPUT_DIR.parent.parent / 'splits'
-SPLIT_DIR.mkdir(parents=True, exist_ok=True)
-DATASET_ROOT, DATASET_VERSIONS = discover_color_root(logger=print)
-inventory = fast_inventory(DATASET_ROOT, logger=print)
-if inventory['status'] != 'ok':
-    raise FileNotFoundError('No image files found under the selected color branch.')
-deep = deep_scan(inventory, logger=print)
-records = deep['records']
-if not records:
-    raise ValueError('Deep scan found no decodable images.')
-class_names = sorted({row['label'] for row in records})
-class_to_index = {name: index for index, name in enumerate(class_names)}
-print('Valid:', len(records), '| corrupt:', len(deep['errors']), '| classes:', len(class_names))
-print('Mapping:', class_to_index)
-"""),
-    markdown("""## Ảnh mẫu và chuẩn đầu vào
+## Quy trình canonical
 
-Ảnh được decode thành RGB và resize 224×224. CNN dùng [0,1], MobileNetV2 dùng [-1,1]. Augmentation chỉ thực hiện trên train trong CLI training."""),
-    code("""sample = records[0]
-with Image.open(sample['path']) as image:
-    rgb = ImageOps.exif_transpose(image).convert('RGB').resize((224, 224), Image.Resampling.BILINEAR)
-print('Sample:', sample['label'], '| shape:', (224, 224, 3), '| original size:', sample['size'])
-"""),
-    markdown("""## Chia nhóm 70/15/15
+1. Chạy `notebooks/03_canonical_manifest.ipynb` trên dataset PlantVillage thật đã attach ở Kaggle.
+2. Dùng `scripts/package_manifest_source.py` để tạo source dataset nhỏ; không upload ảnh PlantVillage hay credentials trong source package.
+3. Review `quarantine_audit.json`, split warnings, class mapping, dataset fingerprint và checksum. Nếu contract là `REVIEW_REQUIRED`, chưa train.
+4. Sau khi người quản lý phát hành contract/manifest đã duyệt, đặt `PLANTVILLAGE_ROOT` tới `color/` và chạy `python scripts/validate_dataset.py --json` trên máy train.
+5. Chỉ khi validator báo `READY`, chạy CNN/MobileNetV2 dry-run theo hướng dẫn tương ứng. Training đọc chính manifest chung; không thực hiện split trong notebook này.
 
-Duplicate SHA-256 và các nhóm average-hash được đặt cùng split. Tỷ lệ mục tiêu không đổi; lớp thiếu group sẽ được cảnh báo."""),
-    code("""SEED = 42
-RATIOS = (0.70, 0.15, 0.15)
-relative = {row['path']: Path(row['path']).resolve().relative_to(Path(DATASET_ROOT).resolve()).as_posix() for row in records}
-group_for_path = {}
-for paths in deep['near_duplicates']:
-    stable = hashlib.sha256('\\n'.join(sorted(relative[path] for path in paths)).encode('utf-8')).hexdigest()[:16]
-    for path in paths:
-        group_for_path[path] = 'near_' + stable
-groups = defaultdict(list)
-for row in records:
-    group_id = group_for_path.get(row['path'], row['sha256'])
-    groups[group_id].append(row)
-conflicting_groups = {group_id: sorted({row['label'] for row in rows})
-                      for group_id, rows in groups.items()
-                      if len({row['label'] for row in rows}) > 1}
-if conflicting_groups:
-    raise ValueError('Duplicate/near-duplicate groups have conflicting class labels. Review deep_eda.json and resolve labels/groups before creating a shared manifest: ' + str(list(conflicting_groups.items())[:20]))
-by_labelset = defaultdict(list)
-for group_id, rows in groups.items():
-    by_labelset[tuple(sorted({row['label'] for row in rows}))].append((group_id, rows))
-rng = random.Random(SEED)
-splits = {'train': [], 'validation': [], 'test': []}
-for labelset, group_items in sorted(by_labelset.items()):
-    group_items.sort(key=lambda item: item[0])
-    rng.shuffle(group_items)
-    n = len(group_items)
-    cut_train = round(n * RATIOS[0])
-    cut_validation = round(n * (RATIOS[0] + RATIOS[1]))
-    buckets = (group_items[:cut_train], group_items[cut_train:cut_validation], group_items[cut_validation:])
-    for split_name, bucket in zip(splits, buckets):
-        for group_id, group_rows in bucket:
-            splits[split_name].extend((row, group_id) for row in group_rows)
-
-warnings = []
-for label in class_names:
-    counts = {split: sum(row['label'] == label for row, _ in items) for split, items in splits.items()}
-    groups_for_class = {group_id for group_id, rows in groups.items() if any(row['label'] == label for row in rows)}
-    print(label, 'independent groups=', len(groups_for_class), 'samples=', counts)
-    if len(groups_for_class) < 3 or any(counts[split] == 0 for split in splits):
-        warnings.append({'class_name': label, 'group_count': len(groups_for_class), 'split_counts': counts,
-                         'warning': 'Too few independent groups to populate every split at target ratios; ratios were not changed.'})
-if warnings:
-    print('WARNING: review split_warnings.json; collect more groups or get instructor approval for evaluation policy.')
-"""),
-    markdown("""## Xuất relative manifest và dataset contract"""),
-    code("""manifest_path = SPLIT_DIR / 'manifest.csv'
-manifest_fields = ['path', 'label', 'class_index', 'split', 'sha256', 'group_id', 'width', 'height']
-with manifest_path.open('w', newline='', encoding='utf-8-sig') as stream:
-    writer = csv.DictWriter(stream, fieldnames=manifest_fields)
-    writer.writeheader()
-    for split, items in splits.items():
-        for row, group_id in items:
-            writer.writerow({'path': relative[row['path']], 'label': row['label'],
-                             'class_index': class_to_index[row['label']], 'split': split,
-                             'sha256': row['sha256'], 'group_id': group_id,
-                             'width': row['size'][0], 'height': row['size'][1]})
-
-split_of_hash = {}
-split_of_sha = {}
-for split, items in splits.items():
-    for row, group_id in items:
-        if group_id in split_of_hash and split_of_hash[group_id] != split:
-            raise AssertionError('Leakage detected: group crosses splits')
-        split_of_hash[group_id] = split
-        if row['sha256'] in split_of_sha and split_of_sha[row['sha256']] != split:
-            raise AssertionError('Leakage detected: exact SHA-256 crosses splits')
-        split_of_sha[row['sha256']] = split
-canonical_manifest = []
-for split, items in splits.items():
-    for row, group_id in items:
-        canonical_manifest.append({'path': relative[row['path']], 'label': row['label'],
-                                   'class_index': class_to_index[row['label']], 'split': split,
-                                   'sha256': row['sha256'].lower(), 'group_id': group_id})
-manifest_digest = hashlib.sha256()
-for item in sorted(canonical_manifest, key=lambda value: value['path']):
-    line = '\\t'.join(str(item[key]) for key in ('path', 'label', 'class_index', 'split', 'sha256', 'group_id'))
-    manifest_digest.update(line.encode('utf-8')); manifest_digest.update(b'\\n')
-manifest_hash = manifest_digest.hexdigest()
-dataset_hash = hashlib.sha256()
-for row in sorted(records, key=lambda item: relative[item['path']]):
-    dataset_hash.update((relative[row['path']] + '\\0' + row['label'] + '\\0' + row['sha256'] + '\\n').encode('utf-8'))
-fingerprint = dataset_hash.hexdigest()
-contract = {'contract_version': '1.0', 'dataset_variant': 'color',
-            'dataset_version': 'pv-' + fingerprint[:16], 'dataset_fingerprint': fingerprint,
-            'manifest_hash': manifest_hash, 'manifest_path': 'manifest.csv',
-            'class_names': class_names, 'class_to_index': class_to_index,
-            'seed': SEED, 'target_ratios': list(RATIOS),
-            'split_counts': {name: len(items) for name, items in splits.items()},
-            'available_versions': DATASET_VERSIONS}
-(SPLIT_DIR / 'dataset_contract.json').write_text(json.dumps(contract, ensure_ascii=False, indent=2), encoding='utf-8')
-(SPLIT_DIR / 'class_names.json').write_text(json.dumps({'class_names': class_names, 'class_to_index': class_to_index}, ensure_ascii=False, indent=2), encoding='utf-8')
-(SPLIT_DIR / 'split_warnings.json').write_text(json.dumps(warnings, ensure_ascii=False, indent=2), encoding='utf-8')
-(OUTPUT_DIR / 'deep_eda.json').write_text(json.dumps({'valid': len(records), 'errors': deep['errors'],
-    'duplicates': deep['duplicates'], 'near_duplicates': deep['near_duplicates'],
-    'elapsed_seconds': deep['total_elapsed_seconds']}, ensure_ascii=False, indent=2), encoding='utf-8')
-print('Shared manifest:', manifest_path, '| SHA-256:', manifest_hash)
-print('Dataset version:', contract['dataset_version'], '| fingerprint:', fingerprint)
-print('Copy manifest.csv, dataset_contract.json and class_names.json to the same relative locations on both machines.')
+FAST EDA và source instructions không phải kiểm chứng manifest trên dataset thật. Average hash là heuristic, không xác định chắc chắn cùng một lá.
 """),
 ]
 prep_notebook = {"nbformat": 4, "nbformat_minor": 5,

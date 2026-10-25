@@ -70,6 +70,24 @@ def test_valid_shared_manifest_and_contract_are_ready(tmp_path):
     assert result["status"] == "READY"
     assert result["manifest_hash"] == validated["manifest_hash"]
 
+    contract_path = out / "dataset_contract.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    audit_path = out / "quarantine_audit.json"
+    audit_path.write_text('{"review":"pending"}', encoding="utf-8")
+    contract["release_status"] = "REVIEW_REQUIRED"
+    contract["quarantine_audit_sha256"] = hashlib.sha256(audit_path.read_bytes()).hexdigest()
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    pending = validate_dataset(root, expected_classes=38, manifest_path=manifest,
+                               contract_path=contract_path, class_names_path=class_file, logger=None)
+    assert pending["status"] == "NOT_READY"
+    assert any("DATASET_RELEASE_PENDING" in item for item in pending["errors"])
+
+    audit_path.write_text('{"review":"changed"}', encoding="utf-8")
+    mismatched = validate_dataset(root, expected_classes=38, manifest_path=manifest,
+                                  contract_path=contract_path, class_names_path=class_file, logger=None)
+    assert mismatched["status"] == "NOT_READY"
+    assert any("QUARANTINE_AUDIT_HASH_MISMATCH" in item for item in mismatched["errors"])
+
 
 def test_rejects_class_names_order_that_differs_from_manifest(tmp_path):
     names = [f"class_{i:02d}" for i in range(38)]

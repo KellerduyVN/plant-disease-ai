@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -74,6 +75,15 @@ def validate_dataset(dataset_root, *, expected_classes=38, manifest_path=None,
             validation = validate_manifest(manifest, root, verify_files=True, verify_hashes=verify_hashes,
                                            logger=logger)
             payload = json.loads(contract.read_text(encoding="utf-8-sig"))
+            audit_digest = payload.get("quarantine_audit_sha256")
+            if audit_digest:
+                audit_path = contract.parent / "quarantine_audit.json"
+                if not audit_path.is_file():
+                    result["errors"].append("QUARANTINE_AUDIT_MISSING: review artifact is absent.")
+                else:
+                    actual_audit_digest = hashlib.sha256(audit_path.read_bytes()).hexdigest()
+                    if actual_audit_digest != audit_digest:
+                        result["errors"].append("QUARANTINE_AUDIT_HASH_MISMATCH: review artifact checksum differs.")
             comparisons = {
                 "manifest_hash": validation["manifest_hash"],
                 "dataset_fingerprint": validation["dataset_fingerprint"],
@@ -84,6 +94,9 @@ def validate_dataset(dataset_root, *, expected_classes=38, manifest_path=None,
                 "dataset_variant": "color",
             }
             mismatches = [key for key, expected in comparisons.items() if payload.get(key) != expected]
+            if payload.get("release_status", "READY") != "READY":
+                result["errors"].append(
+                    "DATASET_RELEASE_PENDING: contract quarantine/warnings require review before training.")
             if shared_class_names is not None and shared_class_names != validation["class_names"]:
                 mismatches.append("shared_class_names.json")
             if shared_class_mapping is not None and shared_class_mapping != validation["class_to_index"]:

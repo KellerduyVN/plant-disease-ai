@@ -35,7 +35,9 @@ class DataTests(unittest.TestCase):
             result=scan_dataset(root); self.assertEqual(len(result["duplicates"]),1); self.assertTrue(result["near_duplicates"])
             splits=split_records(result["records"],seed=3)
             locations={r["path"]:name for name,rows in splits.items() for r in rows}
-            self.assertEqual(len(set(locations.values())),1)
+            duplicate_paths=result["duplicates"][0]
+            self.assertEqual(len({locations[path] for path in duplicate_paths}),1)
+            self.assertTrue(all(len(pair)==2 for pair in result["near_duplicates"]))
 
     def test_tiny_class_is_never_dropped_and_mapping_is_stable(self):
         rows=[{"path":str(i),"label":"rare","sha256":str(i)} for i in range(2)]

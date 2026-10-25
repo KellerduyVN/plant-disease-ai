@@ -40,36 +40,31 @@ def _average_hash(path):
 
 
 def _near_duplicate_groups(records, max_distance=5):
-    """Cluster perceptually similar images; exact copies are included in grouping."""
+    """Return direct aHash candidate pairs; never compute transitive components."""
     hashes=[]
     for record in records:
         try:
             hashes.append(_average_hash(record["path"]))
         except (OSError, ValueError, UnidentifiedImageError):
             hashes.append(None)
-    parent=list(range(len(records)))
-    def find(i):
-        while parent[i] != i:
-            parent[i]=parent[parent[i]]; i=parent[i]
-        return i
-    def union(a,b):
-        ra,rb=find(a),find(b)
-        if ra != rb: parent[rb]=ra
+    if not 0 <= max_distance <= 5:
+        raise ValueError("max_distance must be in [0,5]")
     buckets=defaultdict(list)
+    pairs=[]
+    bands=((0,11),(11,11),(22,11),(33,11),(44,10),(54,10))
     for i,value in enumerate(hashes):
         if value is None: continue
-        # Candidate generation by four 16-bit bands; compare candidates across bands.
         candidates=set()
-        for band in range(4):
-            key=(band,(value >> (band*16)) & 0xffff)
+        for band,(shift,width) in enumerate(bands):
+            key=(band,(value >> shift) & ((1 << width)-1))
             candidates.update(buckets[key])
             buckets[key].append(i)
         for j in candidates:
-            if (value ^ hashes[j]).bit_count() <= max_distance:
-                union(i,j)
-    grouped=defaultdict(list)
-    for i,record in enumerate(records): grouped[find(i)].append(record)
-    return [items for items in grouped.values() if len(items)>1]
+            if records[i].get("sha256") != records[j].get("sha256"):
+                distance=(value ^ hashes[j]).bit_count()
+                if distance <= max_distance:
+                    pairs.append([records[j],records[i]])
+    return pairs
 
 
 def scan_dataset(root):
@@ -96,19 +91,20 @@ def scan_dataset(root):
 
 
 def split_records(records, ratios=(0.70,0.15,0.15), seed=42, group_key="group_id"):
-    """Class-stratified group split; perceptual groups are computed when absent."""
+    """Legacy fixture split; authoritative training splits must use shared manifest.py.
+
+    Only exact SHA-256 groups (or explicit group keys when SHA is absent) are
+    indivisible here. Near-hash candidates remain diagnostic and are never
+    unioned into split groups.
+    """
     if len(ratios)!=3 or any(r<0 for r in ratios) or abs(sum(ratios)-1)>1e-8:
         raise ValueError("ratios must be three nonnegative values summing to 1")
     groups=defaultdict(list)
-    if records and not any(record.get(group_key) for record in records):
-        near=_near_duplicate_groups(records)
-        group_ids={id(r): f"near-{i}" for i,items in enumerate(near) for r in items}
-    else:
-        group_ids={}
+    group_ids={}
     for record in records:
-        # Merge exact/perceptual duplicates regardless of class label so a copy
-        # with a mislabeled folder cannot leak into another split.
-        key=group_ids.get(id(record)) or record.get("sha256") or record.get(group_key) or record["path"]
+        # This legacy helper keeps exact SHA groups together only. Canonical
+        # near-candidate quarantine and shared splits are produced by manifest.py.
+        key=record.get("sha256") or record.get(group_key) or record["path"]
         groups[key].append(record)
     by_label=defaultdict(list)
     for items in groups.values():

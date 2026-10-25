@@ -52,6 +52,13 @@ def _read_verified_manifest(manifest_path, dataset_root):
     if not contract_path.is_file():
         raise FileNotFoundError(f"Shared dataset contract is missing beside manifest: {contract_path}")
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    if contract.get("release_status", "READY") != "READY":
+        raise ValueError("Shared dataset contract is not released for training; review quarantine/warnings first.")
+    audit_digest = contract.get("quarantine_audit_sha256")
+    if audit_digest:
+        audit_path = contract_path.parent / "quarantine_audit.json"
+        if not audit_path.is_file() or _sha256_file(audit_path) != audit_digest:
+            raise ValueError("Quarantine audit is missing or its SHA-256 differs from the dataset contract.")
     for field in ("manifest_hash", "dataset_fingerprint", "class_to_index"):
         if contract.get(field) != validation[field]:
             raise ValueError(f"Shared dataset contract mismatch in {field}; do not train on a divergent manifest.")

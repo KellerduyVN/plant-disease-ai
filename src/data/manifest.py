@@ -69,83 +69,168 @@ def load_eda_reference(summary_path, distribution_path):
 
 
 def _group_records(deep_result, root: Path, class_to_index, seed: int, ratios):
+    """Split exact SHA groups; quarantine direct ambiguous/cross-split aHash pairs.
+
+    Perceptual pairs are audit candidates, never unioned into transitive components.
+    """
     records = deep_result["records"]
-    parent = list(range(len(records)))
-
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    def union(a, b):
-        a, b = find(a), find(b)
-        if a != b:
-            parent[b] = a
-
-    by_path = {str(Path(row["path"]).resolve()): i for i, row in enumerate(records)}
-    for group in deep_result["near_duplicates"]:
-        indexes = [by_path[str(Path(path).resolve())] for path in group if str(Path(path).resolve()) in by_path]
-        for i in indexes[1:]:
-            union(indexes[0], i)
-    # SHA grouping is explicit even if an exact duplicate escaped perceptual grouping.
+    by_path = {str(Path(row["path"]).resolve()): row for row in records}
     by_sha = defaultdict(list)
-    for i, row in enumerate(records):
-        by_sha[row["sha256"]].append(i)
-    for indexes in by_sha.values():
-        for i in indexes[1:]:
-            union(indexes[0], i)
-    groups = defaultdict(list)
-    for i, row in enumerate(records):
-        groups[find(i)].append(row)
-    class_groups = defaultdict(list)
-    for group in groups.values():
-        labels = {row["label"] for row in group}
-        if len(labels) != 1:
-            raise ValueError(f"Duplicate/near-duplicate group has conflicting labels: {sorted(labels)}")
-        class_groups[next(iter(labels))].append(group)
+    for record in records:
+        if record["label"] not in class_to_index:
+            raise ValueError(f"Dataset label is absent from canonical class mapping: {record['label']!r}")
+        by_sha[record["sha256"]].append(record)
+    sha_labels = {sha: {row["label"] for row in group} for sha, group in by_sha.items()}
 
-    rng = random.Random(seed)
-    rows, warnings = [], []
+    quarantined = defaultdict(set)
+    audit = {"exact_conflicts": [], "near_pair_quarantine": [], "quarantined_samples": []}
+    for sha, group in sorted(by_sha.items()):
+        labels = sorted({row["label"] for row in group})
+        if len(labels) > 1:
+            quarantined[sha].add("exact_sha256_conflicting_labels")
+            audit["exact_conflicts"].append({
+                "sha256": sha, "labels": labels,
+                "paths": sorted(Path(row["path"]).resolve().relative_to(root.resolve()).as_posix()
+                                 for row in group),
+                "action": "quarantined_all_records_without_relabeling",
+            })
+
+    near_edges = {}
+    for pair in deep_result.get("near_duplicate_pairs", []):
+        path_a, path_b = str(Path(pair["path_a"]).resolve()), str(Path(pair["path_b"]).resolve())
+        if path_a not in by_path or path_b not in by_path:
+            raise ValueError("Near-duplicate pair references a path absent from the deep-scan inventory")
+        left, right = by_path[path_a], by_path[path_b]
+        sha_a, sha_b = left["sha256"], right["sha256"]
+        if sha_a == sha_b:
+            continue
+        key = tuple(sorted((sha_a, sha_b)))
+        edge = near_edges.get(key)
+        distance = int(pair["distance"])
+        if edge is None or distance < edge["distance"]:
+            near_edges[key] = {"sha_a": key[0], "sha_b": key[1], "distance": distance,
+                               "path_a": Path(path_a).resolve().relative_to(root.resolve()).as_posix(),
+                               "path_b": Path(path_b).resolve().relative_to(root.resolve()).as_posix(),
+                               "label_a": left["label"], "label_b": right["label"]}
+
+    cross_label_edges = []
+    same_label_edges = []
+    for edge in near_edges.values():
+        labels_a, labels_b = sha_labels[edge["sha_a"]], sha_labels[edge["sha_b"]]
+        if (len(labels_a) != 1 or len(labels_b) != 1 or labels_a != labels_b):
+            quarantined[edge["sha_a"]].add("near_hash_candidate_conflicting_labels")
+            quarantined[edge["sha_b"]].add("near_hash_candidate_conflicting_labels")
+            cross_label_edges.append(edge)
+        else:
+            same_label_edges.append(edge)
+
+    def assign(active_shas):
+        class_groups = defaultdict(list)
+        for sha in sorted(active_shas):
+            group = by_sha[sha]
+            class_groups[group[0]["label"]].append((sha, group))
+        rng = random.Random(seed)
+        split_by_sha = {}
+        for label in class_to_index:
+            groups_for_class = class_groups.get(label, [])
+            rng.shuffle(groups_for_class)
+            targets = [sum(len(group) for _, group in groups_for_class) * ratio for ratio in ratios]
+            counts = [0, 0, 0]
+            ordered = sorted(groups_for_class, key=lambda item: len(item[1]), reverse=True)
+            for group_index, (sha, group) in enumerate(ordered):
+                candidates = [0, 1, 2]
+                if len(ordered) >= 3 and group_index < 3:
+                    candidates = [group_index]
+                chosen = min(candidates, key=lambda i:
+                    ((counts[i] + len(group) - targets[i]) / max(targets[i], 1)) ** 2
+                    + sum(((counts[j] - targets[j]) / max(targets[j], 1)) ** 2
+                          for j in range(3) if j != i))
+                counts[chosen] += len(group)
+                split_by_sha[sha] = ("train", "validation", "test")[chosen]
+        return split_by_sha
+
+    active = {sha for sha in by_sha if not quarantined[sha]}
+    # A direct same-label near edge may not cross splits. Remove both exact SHA groups
+    # when the deterministic provisional assignment would separate that candidate.
+    # Recompute after removals until no known near edge crosses a split.
+    while True:
+        split_by_sha = assign(active)
+        crossing = [edge for edge in same_label_edges
+                    if edge["sha_a"] in active and edge["sha_b"] in active
+                    and split_by_sha[edge["sha_a"]] != split_by_sha[edge["sha_b"]]]
+        if not crossing:
+            break
+        for edge in crossing:
+            for sha in (edge["sha_a"], edge["sha_b"]):
+                quarantined[sha].add("near_hash_candidate_would_cross_splits")
+                active.discard(sha)
+
+    rows = []
     split_counts = {split: Counter() for split in ("train", "validation", "test")}
+    independent_groups = Counter()
+    for sha in sorted(active):
+        group = by_sha[sha]
+        label = group[0]["label"]
+        split = split_by_sha[sha]
+        independent_groups[label] += 1
+        group_id = "grp-" + hashlib.sha256("\n".join(sorted(
+            Path(item["path"]).resolve().relative_to(root.resolve()).as_posix()
+            for item in group)).encode("utf-8")).hexdigest()[:16]
+        for item in group:
+            relative = Path(item["path"]).resolve().relative_to(root.resolve()).as_posix()
+            rows.append({"path": relative, "label": label, "class_index": class_to_index[label],
+                         "split": split, "sha256": sha, "group_id": group_id,
+                         "width": item["size"][0], "height": item["size"][1]})
+            split_counts[split][label] += 1
+
+    warnings = []
     for label in class_to_index:
-        groups_for_class = class_groups.get(label, [])
-        rng.shuffle(groups_for_class)
-        # Assign whole groups by image-weighted deficit, preserving examples in each
-        # split whenever there are at least three independent groups.
-        targets = [sum(map(len, groups_for_class)) * ratio for ratio in ratios]
-        counts = [0, 0, 0]
-        order = sorted(groups_for_class, key=len, reverse=True)
-        for group_index, group in enumerate(order):
-            candidates = [0, 1, 2]
-            if len(order) >= 3 and group_index < 3:
-                candidates = [group_index]
-            chosen = min(candidates, key=lambda i: ((counts[i] + len(group) - targets[i]) / max(targets[i], 1)) ** 2
-                         + sum(((counts[j] - targets[j]) / max(targets[j], 1)) ** 2 for j in range(3) if j != i))
-            counts[chosen] += len(group)
-            for item in group:
-                relative = Path(item["path"]).resolve().relative_to(root.resolve()).as_posix()
-                rows.append({"path": relative, "label": label, "class_index": class_to_index[label],
-                             "split": ("train", "validation", "test")[chosen],
-                             "sha256": item["sha256"], "group_id": "grp-" + hashlib.sha256(
-                                 "\n".join(sorted(Path(x["path"]).resolve().relative_to(root.resolve()).as_posix()
-                                                  for x in group)).encode("utf-8")).hexdigest()[:16],
-                             "width": item["size"][0], "height": item["size"][1]})
-                split_counts[("train", "validation", "test")[chosen]][label] += 1
-        if len(groups_for_class) < 3:
-            warnings.append({"class_name": label, "independent_groups": len(groups_for_class),
-                             "message": "Fewer than three independent groups; 70/15/15 cannot populate all splits without leakage."})
+        if independent_groups[label] < 3:
+            warnings.append({"class_name": label, "independent_groups": independent_groups[label],
+                             "message": "Fewer than three independent exact-SHA groups remain; 70/15/15 cannot populate all splits safely."})
+    remaining_count = len(rows)
     for split, ratio in zip(("train", "validation", "test"), ratios):
         total = sum(split_counts[split].values())
-        overall = len(records)
-        if overall and abs(total / overall - ratio) > 0.03:
-            warnings.append({"split": split, "target_ratio": ratio, "actual_ratio": total / overall,
-                             "message": "Grouped assignment deviates from target because groups are indivisible."})
-    return rows, split_counts, warnings
+        if remaining_count and abs(total / remaining_count - ratio) > 0.03:
+            warnings.append({"split": split, "target_ratio": ratio, "actual_ratio": total / remaining_count,
+                             "message": "Quarantine and indivisible exact groups cause deviation from the target ratio."})
+
+    for edge in cross_label_edges:
+        audit["near_pair_quarantine"].append({**edge,
+            "action": "quarantined_both_exact_sha_groups_without_relabeling",
+            "reason": "near_hash_candidate_conflicting_labels"})
+    for edge in near_edges.values():
+        if edge["label_a"] == edge["label_b"]:
+            reasons = quarantined[edge["sha_a"]] | quarantined[edge["sha_b"]]
+            if "near_hash_candidate_would_cross_splits" in reasons:
+                audit["near_pair_quarantine"].append({**edge,
+                    "action": "quarantined_both_exact_sha_groups_without_relabeling",
+                    "reason": "near_hash_candidate_would_cross_splits"})
+    for sha, reasons in sorted(quarantined.items()):
+        if not reasons:
+            continue
+        for item in by_sha[sha]:
+            audit["quarantined_samples"].append({
+                "path": Path(item["path"]).resolve().relative_to(root.resolve()).as_posix(),
+                "label": item["label"], "sha256": sha, "reasons": sorted(reasons),
+            })
+    audit["summary"] = {
+        "exact_conflicting_groups": len(audit["exact_conflicts"]),
+        "near_candidate_pairs": len(near_edges),
+        "near_conflicting_label_pairs": len(cross_label_edges),
+        "near_cross_split_pairs_quarantined": sum(
+            edge.get("reason") == "near_hash_candidate_would_cross_splits"
+            for edge in audit["near_pair_quarantine"]),
+        "quarantined_sample_count": len(audit["quarantined_samples"]),
+        "retained_sample_count": len(rows),
+    }
+    return rows, split_counts, warnings, audit
 
 
 def build_shared_manifest(dataset_root, summary_path, distribution_path, output_dir, *, seed=42,
-                          ratios=RATIOS, logger=print, replace_existing=False):
+                          ratios=RATIOS, logger=print, replace_existing=False,
+                          deep_cache_path=None, reuse_deep_cache=False,
+                          verify_deep_cache_hashes=False, deep_cache_source_id=None):
     """Deep-validate real dataset files and write portable shared metadata."""
     root, output = Path(dataset_root).resolve(), Path(output_dir)
     if len(ratios) != 3 or any(r < 0 for r in ratios) or abs(sum(ratios) - 1) > 1e-8:
@@ -153,22 +238,48 @@ def build_shared_manifest(dataset_root, summary_path, distribution_path, output_
     reference = load_eda_reference(summary_path, distribution_path)
     if not root.is_dir():
         raise FileNotFoundError(f"Dataset root does not exist: {root}")
+    generated_names = ("manifest.csv", "dataset_contract.json", "class_names.json", "split_warnings.json",
+                       "validation_summary.json", "quarantine_audit.json")
+    existing = [output / name for name in generated_names if (output / name).exists()]
+    if existing and not replace_existing:
+        raise FileExistsError("Refusing to overwrite existing shared metadata: " + ", ".join(map(str, existing)))
     inventory = fast_inventory(root, logger=logger)
     if inventory["status"] != "ok":
         raise ValueError("Dataset inventory is empty")
     if set(inventory["class_names"]) != set(reference["class_names"]) or inventory["class_counts"] != reference["class_counts"]:
         raise ValueError("Real dataset inventory differs from FAST EDA summary; contract generation stopped")
-    deep = deep_scan(inventory, logger=logger)
+    deep = deep_scan(inventory, logger=logger, cache_path=deep_cache_path,
+                     reuse_cache=reuse_deep_cache,
+                     verify_cache_hashes=verify_deep_cache_hashes,
+                     cache_source_id=deep_cache_source_id)
     if deep["errors"]:
         raise ValueError(f"Deep scan found {len(deep['errors'])} corrupt/unreadable images; no output written")
     if len(deep["records"]) != reference["total_images"]:
         raise ValueError("Deep scan usable-image count differs from EDA; no output written")
-    rows, split_counts, warnings = _group_records(deep, root, reference["class_to_index"], seed, ratios)
-    if not replace_existing:
-        existing = [output / name for name in ("manifest.csv", "dataset_contract.json", "class_names.json", "split_warnings.json", "validation_summary.json")
-                    if (output / name).exists()]
-        if existing:
-            raise FileExistsError("Refusing to overwrite existing shared metadata: " + ", ".join(map(str, existing)))
+    rows, split_counts, warnings, quarantine_audit = _group_records(
+        deep, root, reference["class_to_index"], seed, ratios)
+    quarantined_count = quarantine_audit["summary"]["quarantined_sample_count"]
+    if quarantined_count:
+        warnings.append({"category": "duplicate_quarantine", "sample_count": quarantined_count,
+                         "message": "Review quarantine_audit.json before any training or canonical release."})
+    if logger:
+        logger("Duplicate policy summary: "
+               f"exact_conflicting_groups={quarantine_audit['summary']['exact_conflicting_groups']:,}, "
+               f"near_candidate_pairs={quarantine_audit['summary']['near_candidate_pairs']:,}, "
+               f"near_conflicting_label_pairs={quarantine_audit['summary']['near_conflicting_label_pairs']:,}, "
+               f"near_cross_split_pairs_quarantined={quarantine_audit['summary']['near_cross_split_pairs_quarantined']:,}, "
+               f"quarantined_samples={quarantined_count:,}, retained_samples={len(rows):,}.")
+    retained_classes = {row["label"] for row in rows}
+    missing_classes = sorted(set(reference["class_names"]) - retained_classes)
+    if missing_classes:
+        quarantine_audit["blocked_reason"] = "Quarantine policy removed all samples from one or more classes."
+        output.mkdir(parents=True, exist_ok=True)
+        audit_path = output / "quarantine_audit.json"
+        audit_path.write_text(json.dumps(quarantine_audit, indent=2, ensure_ascii=False), encoding="utf-8")
+        raise ValueError("Quarantine leaves no trainable sample for classes: " + ", ".join(missing_classes)
+                         + f". Audit trail: {audit_path}")
+    if not rows:
+        raise ValueError("No eligible records remain after duplicate quarantine; no manifest written.")
     output.mkdir(parents=True, exist_ok=True)
     manifest_path = output / "manifest.csv"
     columns = ["path", "label", "class_index", "split", "sha256", "group_id", "width", "height"]
@@ -179,25 +290,35 @@ def build_shared_manifest(dataset_root, summary_path, distribution_path, output_
     validation = validate_manifest(manifest_path, root, verify_files=True, verify_hashes=False, logger=logger)
     contract_path = write_dataset_contract(output, validation, dataset_variant="color", seed=seed, ratios=ratios)
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
-    contract.update({"contract_version": "1.1", "dataset_source": reference["source"],
+    release_status = "REVIEW_REQUIRED" if quarantined_count or warnings else "READY"
+    audit_path = output / "quarantine_audit.json"
+    audit_path.write_text(json.dumps(quarantine_audit, indent=2, ensure_ascii=False), encoding="utf-8")
+    contract.update({"contract_version": "1.2", "dataset_source": reference["source"],
                      "source_eda": {"summary_sha256": reference["summary_sha256"],
                                     "class_distribution_sha256": reference["distribution_sha256"]},
                      "source_image_count": reference["total_images"], "class_count": len(reference["class_names"]),
+                     "manifest_sample_count": len(rows), "release_status": release_status,
+                     "quarantine_audit_sha256": _sha256(audit_path),
                      "split_class_counts": {split: dict(counts) for split, counts in split_counts.items()},
-                     "integrity_scan": {"valid_images": len(deep["records"]), "corrupt_images": 0,
+                     "integrity_scan": {"scanned_valid_images": len(deep["records"]), "corrupt_images": 0,
                                         "exact_duplicate_groups": len(deep["duplicates"]),
-                                        "near_duplicate_groups": len(deep["near_duplicates"]),
-                                        "average_hash_limit": "Heuristic only; cannot establish same-leaf identity."}})
+                                        "near_duplicate_candidate_pairs": len(deep["near_duplicate_pairs"]),
+                                        "quarantined_images": quarantine_audit["summary"]["quarantined_sample_count"],
+                                        "near_candidate_policy": "direct_pairs_only; quarantine ambiguous labels and cross-split pairs; no transitive clustering",
+                                        "average_hash_limit": "64-bit grayscale heuristic with Hamming threshold; can collide and cannot establish same-leaf identity.",
+                                        "deep_cache_status": deep["cache_status"],
+                                        "dataset_fingerprint": deep["dataset_fingerprint"]}})
     contract_path.write_text(json.dumps(contract, indent=2, ensure_ascii=False), encoding="utf-8")
     (output / "class_names.json").write_text(json.dumps({"class_names": reference["class_names"],
         "class_to_index": reference["class_to_index"]}, indent=2, ensure_ascii=False), encoding="utf-8")
     (output / "split_warnings.json").write_text(json.dumps({"warnings": warnings}, indent=2, ensure_ascii=False), encoding="utf-8")
     validation_summary = {
-        "status": "DATASET_TREE_VALIDATED",
+        "status": release_status,
         "dataset_source": reference["source"],
         "dataset_variant": "color",
         "source_image_count": reference["total_images"],
         "valid_image_count": len(deep["records"]),
+        "manifest_sample_count": len(rows),
         "class_count": len(reference["class_names"]),
         "class_names": reference["class_names"],
         "class_to_index": reference["class_to_index"],
@@ -210,17 +331,23 @@ def build_shared_manifest(dataset_root, summary_path, distribution_path, output_
         "dataset_fingerprint": validation["dataset_fingerprint"],
         "dataset_version": contract["dataset_version"],
         "integrity_scan": contract["integrity_scan"],
+        "quarantine_summary": quarantine_audit["summary"],
+        "quarantine_audit_sha256": contract["quarantine_audit_sha256"],
+        "deep_scan_cache_status": deep["cache_status"],
         "warnings": warnings,
         "validation_notes": [
             "Every source image was decoded and hashed by the DEEP scan.",
-            "Exact and average-hash groups were assigned wholly to one split.",
+            "Exact SHA-256 groups were kept in one split; cross-label exact groups were quarantined.",
+            "Near-hash candidates were checked as direct pairs, never transitively unioned.",
+            "Ambiguous-label and would-cross-split near candidates were quarantined with an audit trail.",
             "Average hash is heuristic and cannot establish same-leaf identity.",
         ],
     }
     (output / "validation_summary.json").write_text(
         json.dumps(validation_summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    return {"status": "READY", "manifest": str(manifest_path), "contract": str(contract_path),
+    return {"status": release_status, "manifest": str(manifest_path), "contract": str(contract_path),
             "validation_summary": str(output / "validation_summary.json"),
+            "quarantine_audit": str(audit_path),
             "class_names": reference["class_names"], "class_counts": split_counts,
             "warnings": warnings, "integrity": contract["integrity_scan"]}
 
