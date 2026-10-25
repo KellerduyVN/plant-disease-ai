@@ -1,0 +1,4 @@
+# WSL2/Linux NVIDIA profile. Installs the same project dependencies plus the
+# TensorFlow CUDA libraries supplied by TensorFlow's and-cuda extra.
+-r requirements.txt
+tensorflow[and-cuda]==2.21.0

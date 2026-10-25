@@ -1,0 +1,14 @@
+model: cnn
+seed: 42
+dataset_root: datasets/raw/color
+manifest: datasets/splits/manifest.csv
+output_dir: artifacts/runs
+input_shape: [224, 224, 3]
+preprocessing: cnn_0_1
+dropout: 0.3
+training:
+  epochs: 30
+  batch_size: 32
+  learning_rate: 0.001
+  patience: 6
+  fine_tune_epochs: 0

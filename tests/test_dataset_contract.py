@@ -1,0 +1,109 @@
+import csv
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from src.data.contract import validate_manifest, write_dataset_contract
+from src.training.train import _read_verified_manifest
+
+
+FIELDS = ["path", "label", "class_index", "split", "sha256", "group_id"]
+
+
+class DatasetContractTests(unittest.TestCase):
+    def _write(self, folder, rows):
+        manifest = folder / "manifest.csv"
+        with manifest.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+        return manifest
+
+    def test_manifest_portable_mapping_and_fingerprints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "color"
+            for index, label in enumerate(("a", "b", "c"), start=1):
+                (root / label).mkdir(parents=True)
+                Image.new("RGB", (4, 4), (index * 40, 0, 0)).save(root / label / "x.png")
+            checksums = {
+                label: hashlib.sha256((root / label / "x.png").read_bytes()).hexdigest()
+                for label in ("a", "b", "c")
+            }
+            rows = [
+                {"path": "a/x.png", "label": "a", "class_index": 0, "split": "train",
+                 "sha256": checksums["a"], "group_id": "ga"},
+                {"path": "b/x.png", "label": "b", "class_index": 1, "split": "validation",
+                 "sha256": checksums["b"], "group_id": "gb"},
+                {"path": "c/x.png", "label": "c", "class_index": 2, "split": "test",
+                 "sha256": checksums["c"], "group_id": "gc"},
+            ]
+            manifest = self._write(Path(tmp), rows)
+            validation = validate_manifest(manifest, root, verify_hashes=True)
+            self.assertEqual(validation["class_to_index"], {"a": 0, "b": 1, "c": 2})
+            self.assertEqual(validation["counts"], {"test": 1, "train": 1, "validation": 1})
+            self.assertEqual(len(validation["dataset_fingerprint"]), 64)
+            write_dataset_contract(Path(tmp), validation, seed=42)
+            self.assertEqual(_read_verified_manifest(manifest, root)["class_names"], ["a", "b", "c"])
+            contract_path = Path(tmp) / "dataset_contract.json"
+            contract = json.loads(contract_path.read_text(encoding="utf-8"))
+            contract["manifest_hash"] = "wrong"
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "manifest_hash"):
+                _read_verified_manifest(manifest, root)
+
+    def test_hash_mismatch_detects_changed_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample = root / "a.png"
+            sample.write_bytes(b"original")
+            original_hash = hashlib.sha256(sample.read_bytes()).hexdigest()
+            row = {"path": "a.png", "label": "a", "class_index": 0, "split": "train",
+                   "sha256": original_hash, "group_id": "g"}
+            manifest = self._write(root, [row])
+            sample.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "content hash mismatch"):
+                validate_manifest(manifest, root, verify_hashes=True)
+
+    def test_group_or_hash_cross_split_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = [
+                {"path": "a.png", "label": "a", "class_index": 0, "split": "train",
+                 "sha256": "a" * 64, "group_id": "same"},
+                {"path": "b.png", "label": "a", "class_index": 0, "split": "test",
+                 "sha256": "b" * 64, "group_id": "same"},
+            ]
+            with self.assertRaisesRegex(ValueError, "group"):
+                validate_manifest(self._write(root, rows), root, verify_files=False)
+
+    def test_nonportable_paths_and_noncontiguous_mapping_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unsafe = [{"path": "../outside.png", "label": "a", "class_index": 0,
+                       "split": "train", "sha256": "a" * 64, "group_id": "g"}]
+            with self.assertRaisesRegex(ValueError, "relative"):
+                validate_manifest(self._write(root, unsafe), root, verify_files=False)
+            invalid = [{"path": "a.png", "label": "a", "class_index": 2,
+                        "split": "train", "sha256": "a" * 64, "group_id": "g"}]
+            with self.assertRaisesRegex(ValueError, "contiguous"):
+                validate_manifest(self._write(root, invalid), root, verify_files=False)
+
+    def test_conflicting_labels_in_duplicate_group_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = [
+                {"path": "a.png", "label": "healthy", "class_index": 0, "split": "train",
+                 "sha256": "a" * 64, "group_id": "same-image"},
+                {"path": "b.png", "label": "diseased", "class_index": 1, "split": "train",
+                 "sha256": "b" * 64, "group_id": "same-image"},
+            ]
+            with self.assertRaisesRegex(ValueError, "conflicting labels"):
+                validate_manifest(self._write(root, rows), root, verify_files=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

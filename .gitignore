@@ -1,0 +1,76 @@
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+__pypackages__/
+
+# Test, type-checker, and notebook caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# Local credentials and secrets
+.env
+.env.*
+.kaggle/
+.credentials/
+secrets/
+.streamlit/secrets.toml
+.streamlit/credentials.toml
+**/kaggle.json
+**/credentials.json
+**/access_token
+**/*token*.txt
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dataset images and generated data
+datasets/raw/
+datasets/processed/
+datasets/splits/*
+!datasets/splits/dataset_contract.json
+!datasets/splits/class_names.json
+!datasets/splits/manifest.csv
+!datasets/splits/split_warnings.json
+!datasets/splits/.gitkeep
+
+# Generated models, experiment outputs, and local Kaggle packages
+artifacts/models/
+artifacts/runs/
+artifacts/kaggle_bridge/
+artifacts/metrics/
+artifacts/figures/
+checkpoints/
+outputs/
+logs/
+
+# Model weights and checkpoint formats anywhere in the tree
+*.keras
+*.h5
+*.hdf5
+*.ckpt
+*.weights
+*.pt
+*.pth
+
+# Logs, scratch files, and operating-system metadata
+*.log
+*.tmp
+*.temp
+*.swp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Internal agent reports — local only
+/reports/

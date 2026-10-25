@@ -1,0 +1,16 @@
+model: mobilenetv2
+seed: 42
+dataset_root: datasets/raw/color
+manifest: datasets/splits/manifest.csv
+output_dir: artifacts/runs
+input_shape: [224, 224, 3]
+preprocessing: mobilenetv2_minus1_1
+dropout: 0.3
+weights: imagenet
+training:
+  epochs: 8
+  batch_size: 16
+  learning_rate: 0.0005
+  patience: 4
+  fine_tune_epochs: 5
+  fine_tune_layers: 30

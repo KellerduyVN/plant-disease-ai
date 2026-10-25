@@ -1,0 +1,11 @@
+# Direct application, data, training, EDA, CLI bridge, and test dependencies.
+# Python 3.12 is the team's common environment. Versions are pinned; transitive
+# dependencies are resolved by pip and are not hash-locked in this file.
+streamlit==1.66.1
+tensorflow==2.21.0
+numpy==1.26.4
+Pillow==12.3.0
+PyYAML==6.0.3
+matplotlib==3.10.8
+kaggle==2.2.5
+pytest==9.1.1

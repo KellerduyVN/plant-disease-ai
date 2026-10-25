@@ -1,0 +1,314 @@
+/* ==========================================================================
+   Plant Disease Detection AI - Agri-Tech & Presentation Theme
+   Group 11: Xử lý ảnh và Thị giác máy tính - Sprint 03
+   ========================================================================== */
+
+:root {
+  --agri-green-primary: #2E7D32;
+  --agri-green-dark: #1B5E20;
+  --agri-green-light: #4CAF50;
+  --agri-green-soft: #E8F5E9;
+  --agri-amber: #FFA000;
+  --agri-amber-soft: #FFF8E1;
+  --agri-red: #D32F2F;
+  --agri-red-soft: #FFEBEE;
+  --agri-blue: #1976D2;
+  --agri-blue-soft: #E3F2FD;
+  --agri-gray-dark: #263238;
+  --agri-gray-medium: #546E7A;
+  --agri-gray-light: #ECEFF1;
+  --agri-bg-surface: #FFFFFF;
+  --agri-border: #E0E0E0;
+  --agri-radius: 8px;
+  --agri-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+/* Card container for sections */
+.agri-card {
+  background-color: var(--agri-bg-surface);
+  border: 1px solid var(--agri-border);
+  border-radius: var(--agri-radius);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1rem;
+  box-shadow: var(--agri-shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.agri-card:hover {
+  box-shadow: 0 4px 12px rgba(46, 125, 50, 0.12);
+}
+
+/* Metric / Stat display box */
+.agri-stat-card {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F1F8E9 100%);
+  border: 1px solid #C8E6C9;
+  border-left: 4px solid var(--agri-green-primary);
+  border-radius: var(--agri-radius);
+  padding: 1rem 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.agri-stat-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--agri-gray-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.agri-stat-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--agri-green-dark);
+  margin-top: 0.25rem;
+}
+
+.agri-stat-sub {
+  font-size: 0.8rem;
+  color: var(--agri-gray-medium);
+  margin-top: 0.25rem;
+}
+
+/* Status Badges */
+.agri-badge {
+  display: inline-block;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.agri-badge-ready {
+  background-color: var(--agri-green-soft);
+  color: var(--agri-green-dark);
+  border: 1px solid #A5D6A7;
+}
+
+.agri-badge-pending {
+  background-color: var(--agri-amber-soft);
+  color: #B78103;
+  border: 1px solid #FFE082;
+}
+
+.agri-badge-error {
+  background-color: var(--agri-red-soft);
+  color: var(--agri-red);
+  border: 1px solid #FFCDD2;
+}
+
+.agri-badge-info {
+  background-color: var(--agri-blue-soft);
+  color: var(--agri-blue);
+  border: 1px solid #BBDEFB;
+}
+
+/* Callout / Information Notice Boxes */
+.agri-callout {
+  border-radius: var(--agri-radius);
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.agri-callout-warning {
+  background-color: #FFFDE7;
+  border-left: 4px solid var(--agri-amber);
+  color: #5D4037;
+}
+
+.agri-callout-info {
+  background-color: #E8F5E9;
+  border-left: 4px solid var(--agri-green-primary);
+  color: #1B5E20;
+}
+
+.agri-callout-danger {
+  background-color: var(--agri-red-soft);
+  border-left: 4px solid var(--agri-red);
+  color: #B71C1C;
+}
+
+/* Workflow step cards */
+.agri-step-card {
+  background-color: #FAFAFA;
+  border: 1px solid var(--agri-border);
+  border-radius: var(--agri-radius);
+  padding: 1.25rem;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.agri-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background-color: var(--agri-green-primary);
+  color: white;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Sidebar branding */
+.agri-sidebar-brand {
+  padding: 0.5rem 0;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--agri-border);
+}
+
+.agri-brand-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--agri-green-dark);
+  margin: 0;
+}
+
+.agri-brand-sub {
+  font-size: 0.78rem;
+  color: var(--agri-gray-medium);
+  margin: 0.15rem 0 0 0;
+}
+
+/* Metadata pill table */
+.agri-meta-pill {
+  background-color: #F1F5F9;
+  color: #334155;
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+  font-family: monospace;
+  font-size: 0.82rem;
+}
+
+/* Footer note */
+.agri-footer {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--agri-border);
+  text-align: center;
+  color: var(--agri-gray-medium);
+  font-size: 0.82rem;
+}
+
+/* ==========================================================================
+   Photography Guidelines Cards
+   ========================================================================== */
+.guide-card {
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid #E0E0E0;
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+}
+
+.guide-card-do {
+  background-color: #F1F8E9;
+  border-left: 4px solid #2E7D32;
+}
+
+.guide-card-dont {
+  background-color: #FFEBEE;
+  border-left: 4px solid #C62828;
+}
+
+.guide-card-warn {
+  background-color: #FFFDE7;
+  border-left: 4px solid #F57F17;
+}
+
+/* ==========================================================================
+   Presentation Mode (Projector Optimization)
+   Activated when st.session_state['presentation_mode'] is True
+   ========================================================================== */
+.presentation-container {
+  padding: 1rem 0;
+}
+
+.presentation-hero {
+  background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 100%);
+  color: white;
+  border-radius: 12px;
+  padding: 1.75rem 2rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 6px 20px rgba(27, 94, 32, 0.25);
+}
+
+.presentation-hero h2 {
+  color: #FFFFFF !important;
+  font-size: 2.2rem !important;
+  margin: 0 0 0.5rem 0 !important;
+}
+
+.presentation-hero p {
+  color: #E8F5E9 !important;
+  font-size: 1.2rem !important;
+  line-height: 1.5 !important;
+  margin: 0 !important;
+}
+
+.presentation-step-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.presentation-step-item {
+  flex: 1;
+  background-color: #FFFFFF;
+  border: 2px solid #C8E6C9;
+  border-radius: 10px;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
+}
+
+.presentation-step-item.active {
+  border-color: #2E7D32;
+  background-color: #F1F8E9;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(46, 125, 50, 0.15);
+}
+
+.presentation-step-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #1B5E20;
+  margin-top: 0.4rem;
+}
+
+/* Architecture visual blocks for AI Explanation */
+.arch-flow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 1rem 0;
+}
+
+.arch-node {
+  background-color: #FFFFFF;
+  border: 2px solid #2E7D32;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  min-width: 130px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1B5E20;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.arch-arrow {
+  color: #4CAF50;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
