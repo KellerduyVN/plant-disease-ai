@@ -74,6 +74,11 @@ def test_manifest_generation_portable_mapping_and_duplicate_grouping(tmp_path):
     assert len({row["split"] for row in duplicate_rows}) == 1
     class_contract = json.loads((out / "class_names.json").read_text(encoding="utf-8"))
     assert class_contract["class_names"] == ["z_class", "a_class", "m_class"]
+    summary = json.loads((out / "validation_summary.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "DATASET_TREE_VALIDATED"
+    assert summary["source_image_count"] == len(manifest)
+    assert sum(summary["split_totals"].values()) == len(manifest)
+    assert summary["manifest_sha256"]
 
 
 def test_corrupt_image_prevents_outputs(tmp_path):

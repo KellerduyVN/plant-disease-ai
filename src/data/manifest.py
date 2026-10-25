@@ -165,7 +165,7 @@ def build_shared_manifest(dataset_root, summary_path, distribution_path, output_
         raise ValueError("Deep scan usable-image count differs from EDA; no output written")
     rows, split_counts, warnings = _group_records(deep, root, reference["class_to_index"], seed, ratios)
     if not replace_existing:
-        existing = [output / name for name in ("manifest.csv", "dataset_contract.json", "class_names.json", "split_warnings.json")
+        existing = [output / name for name in ("manifest.csv", "dataset_contract.json", "class_names.json", "split_warnings.json", "validation_summary.json")
                     if (output / name).exists()]
         if existing:
             raise FileExistsError("Refusing to overwrite existing shared metadata: " + ", ".join(map(str, existing)))
@@ -192,7 +192,35 @@ def build_shared_manifest(dataset_root, summary_path, distribution_path, output_
     (output / "class_names.json").write_text(json.dumps({"class_names": reference["class_names"],
         "class_to_index": reference["class_to_index"]}, indent=2, ensure_ascii=False), encoding="utf-8")
     (output / "split_warnings.json").write_text(json.dumps({"warnings": warnings}, indent=2, ensure_ascii=False), encoding="utf-8")
+    validation_summary = {
+        "status": "DATASET_TREE_VALIDATED",
+        "dataset_source": reference["source"],
+        "dataset_variant": "color",
+        "source_image_count": reference["total_images"],
+        "valid_image_count": len(deep["records"]),
+        "class_count": len(reference["class_names"]),
+        "class_names": reference["class_names"],
+        "class_to_index": reference["class_to_index"],
+        "source_class_counts": reference["class_counts"],
+        "split_class_counts": {split: dict(counts) for split, counts in split_counts.items()},
+        "split_totals": {split: sum(counts.values()) for split, counts in split_counts.items()},
+        "target_ratios": list(ratios),
+        "seed": seed,
+        "manifest_sha256": _sha256(manifest_path),
+        "dataset_fingerprint": validation["dataset_fingerprint"],
+        "dataset_version": contract["dataset_version"],
+        "integrity_scan": contract["integrity_scan"],
+        "warnings": warnings,
+        "validation_notes": [
+            "Every source image was decoded and hashed by the DEEP scan.",
+            "Exact and average-hash groups were assigned wholly to one split.",
+            "Average hash is heuristic and cannot establish same-leaf identity.",
+        ],
+    }
+    (output / "validation_summary.json").write_text(
+        json.dumps(validation_summary, indent=2, ensure_ascii=False), encoding="utf-8")
     return {"status": "READY", "manifest": str(manifest_path), "contract": str(contract_path),
+            "validation_summary": str(output / "validation_summary.json"),
             "class_names": reference["class_names"], "class_counts": split_counts,
             "warnings": warnings, "integrity": contract["integrity_scan"]}
 

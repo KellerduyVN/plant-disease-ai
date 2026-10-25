@@ -10,6 +10,7 @@ Keep the shared, non-image metadata together under datasets/splits:
 - dataset_contract.json: dataset version/fingerprint, manifest hash, class order/mapping, split counts, seed, target ratios, and selected variant.
 - class_names.json: EDA-verified class names and shared class-to-index mapping; this file may exist while the image manifest is pending.
 - split_warnings.json: small-class warnings; resolve the evaluation policy before training.
+- validation_summary.json: generator output summarizing real-tree integrity checks, class/split counts, warnings, and manifest checksum. Review warnings before distribution; it is generated only when the manifest generator completes.
 
 The canonical manifest columns are `path,label,class_index,split,sha256,group_id`; optional `width,height` columns may follow. `path` is relative to the selected `color/` root and always uses `/`. The current training reader validates this schema and both CNN/MobileNetV2 configurations point at the same `datasets/splits/manifest.csv`.
 
@@ -21,6 +22,8 @@ Validate the FAST EDA exports and build a manifest only after making the real Pl
 python scripts/build_dataset_manifest.py --help
 python scripts/build_dataset_manifest.py --dataset-root "C:\path\to\color" --summary dataset_kaggle/dataset_summary.json --distribution dataset_kaggle/class_distribution.csv --output-dir datasets/splits
 ```
+
+For Kaggle, open `notebooks/03_canonical_manifest.ipynb`, attach the PlantVillage dataset and a read-only copy of this repository's source (or clone the private repository into `/kaggle/working/plant-disease-ai` using a credential mechanism that is not saved in notebook output). Set `PLANT_DISEASE_PROJECT_ROOT` or edit `PROJECT_ROOT` to the source checkout, then run cells in order. The notebook writes to `/kaggle/working/canonical_manifest/` and does not train a model. It reports counts and a checksum only after the generator finishes; download and review all warnings before any canonical release. Never attach credentials as notebook code or output.
 
 The generator first compares the real filename inventory against both EDA exports, then decodes every image, computes SHA-256 and average hash, rejects unreadable files and conflicting duplicate labels, and groups exact/near duplicates before assigning whole groups. It refuses to overwrite existing shared files unless `--replace-existing` is explicitly passed. If there are fewer than three independent groups in a class, the output warning records that all three splits cannot be populated safely; do not silently alter the requested 70/15/15 target.
 
