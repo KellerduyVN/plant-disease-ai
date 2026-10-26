@@ -284,16 +284,36 @@ def get_class_distribution_csv() -> Optional[Dict[str, int]]:
     return None
 
 
+def get_preliminary_comparison_csv() -> Optional[List[Dict[str, Any]]]:
+    """Load preliminary model comparison records from artifacts/metrics/preliminary_model_comparison.csv.
+
+    Returns:
+        List of dicts or None if missing or empty.
+    """
+    csv_path = METRICS_DIR / "preliminary_model_comparison.csv"
+    if not csv_path.exists() or csv_path.stat().st_size == 0:
+        return None
+    try:
+        content = csv_path.read_text(encoding="utf-8").strip()
+        if not content:
+            return None
+        reader = csv.DictReader(content.splitlines())
+        rows = list(reader)
+        return rows if rows else None
+    except Exception as exc:
+        logger.warning("Error reading preliminary_model_comparison.csv: %s", exc)
+        return None
+
+
 def get_model_metrics(model_key: str) -> Optional[Dict[str, Any]]:
     """Load and validate evaluation metrics for a specific model.
 
     Searches in:
-    - artifacts/metrics/{model_key}_metrics.json
-    - artifacts/metrics/{model_key}/metrics.json
-    - artifacts/metrics/{model_key}_evaluation.json
+    1. Official test metrics in artifacts/metrics/ and latest runs in artifacts/runs/
+    2. Preliminary validation metrics in artifacts/runs/ (preliminary_metrics.json) or preliminary_model_comparison.csv
 
     Returns:
-        Validated metrics dict with normalized numeric fields, or None.
+        Validated metrics dict with normalized numeric fields and evaluation_scope, or None.
     """
     candidate_paths = [
         METRICS_DIR / f"{model_key}_metrics.json",
@@ -302,13 +322,15 @@ def get_model_metrics(model_key: str) -> Optional[Dict[str, Any]]:
     ]
 
     raw_data: Optional[Dict[str, Any]] = None
+    is_preliminary = False
+
     for path in candidate_paths:
         data = load_json_file(path)
         if isinstance(data, dict):
             raw_data = data
             break
 
-    # If metrics not found in METRICS_DIR, check latest run in RUNS_DIR
+    # If official test metrics not found in METRICS_DIR, check latest run in RUNS_DIR
     if raw_data is None and RUNS_DIR.exists() and RUNS_DIR.is_dir():
         try:
             candidate_runs = []
@@ -317,14 +339,33 @@ def get_model_metrics(model_key: str) -> Optional[Dict[str, Any]]:
                     candidate_runs.append(entry)
             candidate_runs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
             for run_dir in candidate_runs:
+                # Check official test metrics first
                 run_metrics = run_dir / "metrics.json"
                 if run_metrics.exists() and run_metrics.is_file():
                     data = load_json_file(run_metrics)
                     if isinstance(data, dict):
                         raw_data = data
                         break
+                # Check preliminary validation metrics next
+                prelim_metrics = run_dir / "preliminary_metrics.json"
+                if prelim_metrics.exists() and prelim_metrics.is_file():
+                    data = load_json_file(prelim_metrics)
+                    if isinstance(data, dict) and data.get("evaluation_scope") == "train_validation_only":
+                        raw_data = data
+                        is_preliminary = True
+                        break
         except Exception as scan_err:
             logger.debug("Error scanning RUNS_DIR for metrics: %s", scan_err)
+
+    # Check preliminary_model_comparison.csv if still None
+    if raw_data is None:
+        csv_rows = get_preliminary_comparison_csv()
+        if csv_rows:
+            for row in csv_rows:
+                if row.get("model") == model_key and row.get("status") not in [None, "NOT_RUN", "N/A"]:
+                    raw_data = row
+                    is_preliminary = True
+                    break
 
     if raw_data is None:
         return None
@@ -338,6 +379,9 @@ def get_model_metrics(model_key: str) -> Optional[Dict[str, Any]]:
     # Sanitize metrics
     sanitized: Dict[str, Any] = {
         "model_key": model_key,
+        "status": "MEASURED_VALIDATION_ONLY" if is_preliminary else "COMPLETED",
+        "evaluation_scope": "train_validation_only" if is_preliminary else "official_test",
+        "is_preliminary": is_preliminary,
         "accuracy": None,
         "precision": None,
         "recall": None,
@@ -348,26 +392,73 @@ def get_model_metrics(model_key: str) -> Optional[Dict[str, Any]]:
     }
 
     numeric_keys = {
-        "accuracy": ["accuracy", "test_accuracy", "test_acc", "val_accuracy", "val_acc"],
-        "precision": ["precision", "macro_precision", "test_precision"],
-        "recall": ["recall", "macro_recall", "test_recall"],
-        "f1_score": ["f1_score", "f1", "macro_f1", "macro_f1_score", "test_f1"],
+        "accuracy": ["accuracy", "test_accuracy", "test_acc", "validation_accuracy", "val_accuracy", "val_acc"],
+        "precision": ["precision", "macro_precision", "validation_macro_precision", "test_precision"],
+        "recall": ["recall", "macro_recall", "validation_macro_recall", "test_recall"],
+        "f1_score": ["f1_score", "f1", "macro_f1", "validation_macro_f1", "macro_f1_score", "test_f1"],
         "latency_ms": ["latency_ms", "inference_latency_ms", "latency", "avg_latency_ms"],
-        "model_size_mb": ["model_size_mb", "size_mb", "file_size_mb"],
-        "test_loss": ["test_loss", "loss", "val_loss"],
+        "model_size_mb": ["model_size_mb", "size_mb", "file_size_mb", "checkpoint_size_bytes"],
+        "test_loss": ["test_loss", "loss", "validation_loss", "val_loss"],
     }
 
     for target_key, aliases in numeric_keys.items():
         for alias in aliases:
-            if alias in raw_data and raw_data[alias] is not None:
+            if alias in raw_data and raw_data[alias] not in [None, "N/A", "NOT_RUN", ""]:
                 try:
                     val = float(raw_data[alias])
+                    if target_key == "model_size_mb" and alias == "checkpoint_size_bytes":
+                        val = round(val / (1024 * 1024), 2)
                     sanitized[target_key] = val
                     break
                 except (ValueError, TypeError):
                     pass
 
     return sanitized
+
+
+def get_model_evaluation_record(model_key: str) -> Dict[str, Any]:
+    """Retrieve full evaluation record for UI display, guaranteeing explicit NOT_RUN representation.
+
+    Returns dict with guaranteed fields:
+    - model_key: str
+    - status: 'OFFICIAL_TEST' | 'PRELIMINARY_VALIDATION_ONLY' | 'NOT_RUN'
+    - evaluation_scope: 'official_test' | 'train_validation_only' | 'NOT_RUN'
+    - is_preliminary: bool
+    - accuracy: float | 'NOT_RUN'
+    - test_loss: float | 'NOT_RUN'
+    - precision: float | 'NOT_RUN'
+    - recall: float | 'NOT_RUN'
+    - f1_score: float | 'NOT_RUN'
+    - latency_ms: float | 'NOT_RUN'
+    - model_size_mb: float | 'NOT_RUN'
+    """
+    m = get_model_metrics(model_key)
+    if m is not None:
+        return m
+
+    # Check preliminary_model_comparison.csv to get run metadata even if NOT_RUN
+    csv_rows = get_preliminary_comparison_csv()
+    status_val = "NOT_RUN"
+    if csv_rows:
+        for r in csv_rows:
+            if r.get("model") == model_key:
+                status_val = r.get("status", "NOT_RUN")
+                break
+
+    return {
+        "model_key": model_key,
+        "status": status_val,
+        "evaluation_scope": "NOT_RUN",
+        "is_preliminary": False,
+        "accuracy": "NOT_RUN",
+        "test_loss": "NOT_RUN",
+        "precision": "NOT_RUN",
+        "recall": "NOT_RUN",
+        "f1_score": "NOT_RUN",
+        "latency_ms": "NOT_RUN",
+        "model_size_mb": "NOT_RUN",
+        "epochs": "NOT_RUN",
+    }
 
 
 def get_comparison_summary() -> Optional[Dict[str, Any]]:
@@ -393,53 +484,176 @@ def get_comparison_summary() -> Optional[Dict[str, Any]]:
             },
         }
 
+    csv_rows = get_preliminary_comparison_csv()
+    if csv_rows:
+        return {
+            "source": "preliminary_csv",
+            "rows": csv_rows,
+        }
+
     return None
 
 
-def list_evaluation_figures() -> List[Dict[str, Any]]:
-    """Scan artifacts/figures and datasets/processed/eda for figures.
+def _verify_figure_scope(run_dir: Optional[Path], file_name: str) -> Tuple[str, bool, str]:
+    """Rigorously verify the evaluation scope of a figure artifact.
+
+    DOES NOT infer official test scope solely from the file name.
+    Only assigns OFFICIAL_TEST when verified by trusted companion metadata of the run.
 
     Returns:
-        List of dicts containing name, path, category, and file size in KB.
+        Tuple of (scope: str, is_preliminary: bool, tag_display: str)
+        where scope is in ['OFFICIAL_TEST', 'PRELIMINARY_VALIDATION_ONLY', 'UNVERIFIED_SCOPE']
     """
-    directories_to_scan = [FIGURES_DIR, EDA_DATA_DIR]
+    name_lower = file_name.lower()
+    is_prelim_name = "val" in name_lower or "validation" in name_lower or "preliminary" in name_lower
+
+    if run_dir is None or not run_dir.exists():
+        # Standalone figure without verified run context -> UNVERIFIED_SCOPE
+        return "UNVERIFIED_SCOPE", False, "Chưa xác minh phạm vi"
+
+    config_file = run_dir / "config.json"
+    metrics_file = run_dir / "metrics.json"
+    prelim_metrics_file = run_dir / "preliminary_metrics.json"
+    meta_file = run_dir / "class_names.json"
+
+    config = load_json_file(config_file) if config_file.exists() else {}
+    meta = load_json_file(meta_file) if meta_file.exists() else {}
+    metrics = load_json_file(metrics_file) if metrics_file.exists() else {}
+
+    # Check for preliminary indicators
+    is_prelim_run = (
+        prelim_metrics_file.exists()
+        or (isinstance(config, dict) and config.get("experiment_mode") == "preliminary_experiment")
+        or (isinstance(config, dict) and "PRELIMINARY" in str(config.get("status", "")))
+        or (isinstance(meta, dict) and meta.get("release_status") == "REVIEW_REQUIRED")
+        or (isinstance(meta, dict) and meta.get("inference_eligible") is False)
+        or (isinstance(metrics, dict) and metrics.get("evaluation_scope") == "train_validation_only")
+    )
+
+    if is_prelim_run or is_prelim_name:
+        return "PRELIMINARY_VALIDATION_ONLY", True, "Validation Sơ bộ"
+
+    # Only assign OFFICIAL_TEST if run metadata, metrics, and contract explicitly confirm official test evaluation
+    has_test_metrics = (
+        isinstance(metrics, dict)
+        and "test" in metrics
+        and isinstance(metrics["test"], dict)
+        and all(isinstance(metrics["test"].get(k), (int, float)) for k in ("loss", "accuracy"))
+    )
+    is_canonical_completed = (
+        isinstance(config, dict)
+        and config.get("status") == "COMPLETED"
+        and config.get("experiment_mode") != "preliminary_experiment"
+    )
+    is_approved_metadata = (
+        isinstance(meta, dict)
+        and meta.get("release_status") in ["READY", "APPROVED", "RELEASED"]
+        and meta.get("inference_eligible") is True
+    )
+
+    if has_test_metrics and is_canonical_completed and is_approved_metadata:
+        return "OFFICIAL_TEST", False, "Test Chính thức"
+
+    return "UNVERIFIED_SCOPE", False, "Chưa xác minh phạm vi"
+
+
+def list_evaluation_figures() -> List[Dict[str, Any]]:
+    """Scan artifacts/figures, datasets/processed/eda, and artifacts/runs/<run_id>/ for figures.
+
+    Resilient discovery:
+    - Scans canonical artifacts/figures/ and datasets/processed/eda/
+    - Scans real training runs in artifacts/runs/<run_id>/ and artifacts/runs/<run_id>/figures/
+    - Rigorously verifies evaluation scope via companion metadata (NEVER infers test scope from filename alone)
+    - Strictly avoids synthetic or fake figures
+
+    Returns:
+        List of dicts containing name, path, category, file size in KB, and evaluation scope metadata.
+    """
     valid_extensions = {".png", ".jpg", ".jpeg", ".svg"}
     figures: List[Dict[str, Any]] = []
+    seen_paths = set()
 
-    for d in directories_to_scan:
-        if not d.exists():
+    def _process_file(file_path: Path, run_dir: Optional[Path] = None, run_model: Optional[str] = None) -> None:
+        resolved = str(file_path.resolve())
+        if resolved in seen_paths:
+            return
+        try:
+            size_bytes = file_path.stat().st_size
+            if size_bytes == 0:
+                return
+        except OSError:
+            return
+
+        seen_paths.add(resolved)
+        file_name = file_path.name
+        name_lower = file_name.lower()
+        from_run = run_dir.name if run_dir else None
+
+        scope, is_prelim, tag = _verify_figure_scope(run_dir, file_name)
+
+        # Determine categorization and title
+        if "confusion" in name_lower or "cm" in name_lower:
+            category = "confusion_matrix"
+            prefix = f" [{run_model or from_run}]" if (run_model or from_run) else ""
+            title = f"Ma trận nhầm lẫn{prefix} ({tag})"
+        elif "loss" in name_lower or "acc" in name_lower or "curve" in name_lower or "history" in name_lower:
+            category = "training_curves"
+            prefix = f" [{run_model or from_run}]" if (run_model or from_run) else ""
+            title = f"Đường cong huấn luyện{prefix} ({tag})"
+        elif "dist" in name_lower or "class" in name_lower:
+            category = "class_distribution"
+            is_prelim = False
+            scope = "eda"
+            title = f"Phân bố lớp ({file_name})"
+        elif "sample" in name_lower or "eda" in name_lower:
+            category = "eda_samples"
+            is_prelim = False
+            scope = "eda"
+            title = f"Ảnh mẫu dữ liệu ({file_name})"
+        else:
+            category = "general"
+            title = file_name
+
+        figures.append({
+            "name": file_name,
+            "path": resolved,
+            "category": category,
+            "size_kb": round(size_bytes / 1024, 1),
+            "source": from_run or ("artifacts/figures" if FIGURES_DIR in file_path.parents else "datasets/eda"),
+            "source_run": from_run,
+            "is_preliminary": is_prelim,
+            "evaluation_scope": scope,
+            "title": title,
+        })
+
+    # 1. Scan canonical directories (no run context -> UNVERIFIED_SCOPE)
+    for d in [FIGURES_DIR, EDA_DATA_DIR]:
+        if not d.exists() or not d.is_dir():
             continue
         for file_path in sorted(d.iterdir()):
             if file_path.is_file() and file_path.suffix.lower() in valid_extensions:
-                # Discard 0-byte corrupted image files
-                try:
-                    size_bytes = file_path.stat().st_size
-                    if size_bytes == 0:
-                        continue
-                except OSError:
-                    continue
+                _process_file(file_path, run_dir=None)
 
-                file_name = file_path.name
-                name_lower = file_name.lower()
+    # 2. Scan runs directories in artifacts/runs/<run_id>/
+    if RUNS_DIR.exists() and RUNS_DIR.is_dir():
+        for run_dir in sorted(RUNS_DIR.iterdir()):
+            if not run_dir.is_dir():
+                continue
 
-                # Categorize figure
-                if "confusion" in name_lower or "cm" in name_lower:
-                    category = "confusion_matrix"
-                elif "loss" in name_lower or "acc" in name_lower or "curve" in name_lower or "history" in name_lower:
-                    category = "training_curves"
-                elif "dist" in name_lower or "class" in name_lower:
-                    category = "class_distribution"
-                elif "sample" in name_lower or "eda" in name_lower:
-                    category = "eda_samples"
-                else:
-                    category = "general"
+            config = load_json_file(run_dir / "config.json") or {}
+            run_model = config.get("model_name") if isinstance(config, dict) else None
 
-                figures.append({
-                    "name": file_name,
-                    "path": str(file_path),
-                    "category": category,
-                    "size_kb": round(size_bytes / 1024, 1),
-                })
+            # Check direct files in run_dir
+            for f in sorted(run_dir.iterdir()):
+                if f.is_file() and f.suffix.lower() in valid_extensions:
+                    _process_file(f, run_dir=run_dir, run_model=run_model)
+
+            # Check subfolder run_dir / "figures"
+            run_figures_dir = run_dir / "figures"
+            if run_figures_dir.exists() and run_figures_dir.is_dir():
+                for f in sorted(run_figures_dir.iterdir()):
+                    if f.is_file() and f.suffix.lower() in valid_extensions:
+                        _process_file(f, run_dir=run_dir, run_model=run_model)
 
     return figures
 

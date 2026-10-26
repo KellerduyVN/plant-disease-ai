@@ -2,7 +2,8 @@
 
 Validates image files from uploads and camera input:
 - Checks size constraints (max 10MB).
-- Validates format and integrity using PIL.
+- Validates format (JPG, PNG, WebP) and integrity using PIL.
+- Corrects orientation using EXIF transpose for phone photography.
 - Extracts dimensions and metadata.
 - Prepares safe RGB images for downstream inference.
 """

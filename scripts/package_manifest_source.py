@@ -13,11 +13,22 @@ from shutil import copy2
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = (
     "scripts/build_dataset_manifest.py",
+    "scripts/audit_near_duplicates.py",
+    "scripts/summarize_experiments.py",
     "src/__init__.py",
     "src/data/__init__.py",
     "src/data/contract.py",
     "src/data/eda_scan.py",
     "src/data/manifest.py",
+    "src/data/preprocessing.py",
+    "src/models/__init__.py",
+    "src/models/cnn.py",
+    "src/models/mobilenetv2.py",
+    "src/training/__init__.py",
+    "src/training/experiment_tracking.py",
+    "src/training/train.py",
+    "configs/train_cnn.yaml",
+    "configs/train_mobilenetv2.yaml",
     "dataset_kaggle/dataset_summary.json",
     "dataset_kaggle/class_distribution.csv",
 )
@@ -57,7 +68,7 @@ def main(argv=None):
                                 text=True, capture_output=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         commit = "unknown"
-    payload = {"package_schema_version": 1, "source_commit": commit,
+    payload = {"package_schema_version": 2, "source_commit": commit,
                "dataset_images_included": False, "files": files}
     (output / "source_package_manifest.json").write_text(
         json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

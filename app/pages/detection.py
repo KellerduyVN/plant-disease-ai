@@ -133,17 +133,40 @@ def render() -> None:
         uploaded_file = None
         if input_mode == "📁 Tải tệp ảnh lên":
             uploaded_file = st.file_uploader(
-                "Chọn tệp ảnh lá cây (JPG, JPEG, PNG, tối đa 10MB):",
-                type=["jpg", "jpeg", "png"],
-                help="Vui lòng chọn ảnh chụp rõ nét bề mặt lá, đủ sáng và tập trung vào vùng nghi nhiễm bệnh.",
+                "Chọn tệp ảnh lá cây (JPG, JPEG, PNG, WEBP, tối đa 10MB):",
+                type=["jpg", "jpeg", "png", "webp"],
+                help="Vui lòng chọn ảnh chụp rõ nét bề mặt lá, đủ sáng và tập trung vào vùng nghi nhiễm bệnh. Có thể kéo thả ảnh hoặc chụp từ điện thoại.",
                 key="uploader_input",
             )
         elif input_mode == "📷 Chụp từ Camera":
-            uploaded_file = st.camera_input(
-                "Chụp ảnh lá cây từ camera thiết bị:",
-                help="Hướng camera vào bề mặt lá cây nghi nhiễm bệnh.",
-                key="camera_input",
+            st.markdown(
+                """
+                <div style="font-size: 0.85rem; color: #37474F; background: #ECEFF1; padding: 0.6rem 0.8rem; border-radius: 6px; margin-bottom: 0.75rem;">
+                    📹 <strong>Hướng dẫn sử dụng Camera:</strong><br>
+                    • <strong>Laptop:</strong> Hoạt động trực tiếp trên trình duyệt qua <code>http://localhost:8501</code> (cần cấp quyền webcam).<br>
+                    • <strong>Điện thoại:</strong> Nếu kết nối qua Wi-Fi mạng LAN, trình duyệt di động yêu cầu bảo mật HTTPS để mở camera trực tiếp. Quý vị có thể dùng tùy chọn <strong>📁 Tải tệp ảnh lên</strong> trên điện thoại để chụp nhanh qua ứng dụng máy ảnh gốc của máy.<br>
+                    • <strong>Giải phóng phần cứng:</strong> Khi không sử dụng, gạt nút tắt camera bên dưới để giải phóng webcam thiết bị.
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
+
+            camera_active = st.toggle(
+                "🔴 Kích hoạt Camera thiết bị (Bật / Tắt)",
+                value=st.session_state.get("camera_active_state", False),
+                help="Bật để kết nối webcam/camera. Tắt để giải phóng phần cứng camera.",
+                key="camera_active_toggle",
+            )
+            st.session_state["camera_active_state"] = camera_active
+
+            if camera_active:
+                uploaded_file = st.camera_input(
+                    "Chụp ảnh lá cây từ camera thiết bị:",
+                    help="Hướng camera vào bề mặt lá cây nghi nhiễm bệnh. Nhấn 'Take Photo' để chụp.",
+                    key="camera_input",
+                )
+            else:
+                st.info("📷 Camera đang tắt (đã giải phóng phần cứng). Bật công tắc phía trên khi sẵn sàng chụp ảnh lá.")
         else:
             # Quick demo sample option for presentations
             sample_choice = st.selectbox(
@@ -255,8 +278,10 @@ def render() -> None:
         else:
             st.markdown(
                 f"""
-                <div style="font-size: 0.84rem; color: #B78103; background-color: #FFFDE7; padding: 0.5rem 0.8rem; border-radius: 6px; border: 1px solid #FFE082; margin: 0.35rem 0 0.75rem 0;">
-                    ⏳ <strong>Trạng thái:</strong> {selected_reason}
+                <div style="font-size: 0.84rem; color: #8C5400; background-color: #FFFDE7; padding: 0.6rem 0.85rem; border-radius: 6px; border: 1px solid #FFE082; margin: 0.35rem 0 0.75rem 0;">
+                    ⏳ <strong>Trạng thái:</strong> {selected_reason}<br>
+                    📁 <em>Đường dẫn trọng số chờ nạp:</em> <code>artifacts/models/{selected_model_key}/{selected_model_key}.keras</code> hoặc <code>artifacts/runs/</code><br>
+                    🛡️ <em>Đạo đức AI:</em> Tuyệt đối không tạo dự đoán hoặc confidence giả khi chưa có checkpoint được xác thực.
                 </div>
                 """,
                 unsafe_allow_html=True,

@@ -49,8 +49,8 @@ PAGE_CONFIG = {
 
 # Image Processing Limits & Formats
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
-ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png"]
-ALLOWED_MIME_TYPES = ["image/jpeg", "image/png"]
+ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "webp"]
+ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"]
 TARGET_INPUT_SHAPE = (224, 224, 3)
 
 # Model Registry

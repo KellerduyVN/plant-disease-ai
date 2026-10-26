@@ -142,6 +142,19 @@ class EdaScanTests(unittest.TestCase):
                                        cache_source_id=cache_source_id)
             self.assertEqual(first["cache_status"], "miss")
             self.assertTrue(cache.is_file())
+            cache_payload = json.loads(cache.read_text(encoding="utf-8"))
+            self.assertEqual(cache_payload["cache_schema_version"], eda_scan.DEEP_SCAN_CACHE_SCHEMA_VERSION)
+            self.assertIn("verification_thumbnail", cache_payload["records"][0])
+            self.assertIn("verification_color_thumbnail", cache_payload["records"][0])
+
+            old_payload = dict(cache_payload)
+            old_payload["cache_schema_version"] = 1
+            old_payload.pop("cache_sha256")
+            old_payload["cache_sha256"] = eda_scan._cache_digest(old_payload)
+            cache.write_text(json.dumps(old_payload), encoding="utf-8")
+            rebuilt_old = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                             cache_source_id=cache_source_id)
+            self.assertEqual(rebuilt_old["cache_status"], "miss")
 
             with patch.object(eda_scan.Image, "open", side_effect=AssertionError("cache hit must not decode")), \
                     patch.object(eda_scan, "_sha256_file", side_effect=AssertionError("cache hit must not hash")):
@@ -181,6 +194,15 @@ class EdaScanTests(unittest.TestCase):
 
             payload = json.loads(cache.read_text(encoding="utf-8"))
             payload["near_duplicate_algorithm_version"] += 1
+            payload.pop("cache_sha256")
+            payload["cache_sha256"] = eda_scan._cache_digest(payload)
+            cache.write_text(json.dumps(payload), encoding="utf-8")
+            rebuilt = eda_scan.deep_scan(inventory, logger=None, cache_path=cache, reuse_cache=True,
+                                         cache_source_id=cache_source_id)
+            self.assertEqual(rebuilt["cache_status"], "miss")
+
+            payload = json.loads(cache.read_text(encoding="utf-8"))
+            payload["near_verification_algorithm_version"] += 1
             payload.pop("cache_sha256")
             payload["cache_sha256"] = eda_scan._cache_digest(payload)
             cache.write_text(json.dumps(payload), encoding="utf-8")

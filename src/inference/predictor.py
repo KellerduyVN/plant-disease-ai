@@ -105,6 +105,11 @@ def predict(image, model_name, top_k=3, *, model_dir=None):
         if not metadata_path.is_file():
             return _response(model_name, f"Model metadata not found: {metadata_path}")
         metadata = _load_metadata(metadata_path)
+        expected_preprocessing = "cnn_0_1" if model_name == "cnn" else "mobilenetv2_minus1_1"
+        if metadata["preprocessing"] != expected_preprocessing:
+            return _response(model_name, "Model preprocessing does not match the selected model")
+        if metadata.get("model_name") not in (None, model_name):
+            return _response(model_name, "Model metadata model_name does not match selected model")
         rgb = _to_rgb(image)
         tensor = preprocess_image(rgb, PREPROCESSING[metadata["preprocessing"]])[None, ...]
         model = _load_model(model_path, str(model_path.resolve()))

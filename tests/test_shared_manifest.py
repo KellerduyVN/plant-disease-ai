@@ -66,7 +66,7 @@ def test_manifest_generation_portable_mapping_and_duplicate_grouping(tmp_path):
     result = build_shared_manifest(root, summary, distribution, out, logger=None)
     with (out / "manifest.csv").open(newline="", encoding="utf-8") as stream:
         manifest = list(csv.DictReader(stream))
-    assert result["status"] in {"READY", "REVIEW_REQUIRED"}
+    assert result["status"] == "REVIEW_REQUIRED"
     assert all(not Path(row["path"]).is_absolute() and "\\" not in row["path"] for row in manifest)
     assert [(row["label"], int(row["class_index"])) for row in manifest if row["label"] == "z_class"]
     duplicate_rows = [row for row in manifest if row["path"].startswith("z_class/")
@@ -80,6 +80,9 @@ def test_manifest_generation_portable_mapping_and_duplicate_grouping(tmp_path):
     assert sum(summary["split_totals"].values()) == len(manifest)
     assert summary["manifest_sha256"]
     assert (out / "quarantine_audit.json").is_file()
+    assert (out / "near_duplicate_audit.json").is_file()
+    contract = json.loads((out / "dataset_contract.json").read_text(encoding="utf-8"))
+    assert contract["release_status"] == "REVIEW_REQUIRED"
 
 
 def test_corrupt_image_prevents_outputs(tmp_path):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import os
 import re
@@ -15,9 +16,19 @@ from PIL import Image, UnidentifiedImageError
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 VERSION_DIRS = {"color", "grayscale", "segmented"}
-DEEP_SCAN_CACHE_SCHEMA_VERSION = 1
-DEEP_SCAN_ALGORITHM_VERSION = 1
-NEAR_DUPLICATE_ALGORITHM_VERSION = 2
+DEEP_SCAN_CACHE_SCHEMA_VERSION = 3
+DEEP_SCAN_ALGORITHM_VERSION = 3
+NEAR_DUPLICATE_ALGORITHM_VERSION = 4
+NEAR_VERIFICATION_ALGORITHM_VERSION = 2
+VERIFY_THUMBNAIL_SIZE = (32, 32)
+VERIFY_COLOR_SIZE = (8, 8)
+VERIFY_SSIM_THRESHOLD = 0.985
+VERIFY_MAE_THRESHOLD = 4.0
+VERIFY_COLOR_MAE_THRESHOLD = 8.0
+UNCERTAIN_SSIM_FLOOR = 0.90
+UNCERTAIN_MAE_CEILING = 15.0
+UNCERTAIN_COLOR_MAE_CEILING = 32.0
+NEAR_AUDIT_SAMPLE_LIMIT = 500
 
 
 def _log(callback: Callable[[str], None] | None, message: str) -> None:
@@ -265,6 +276,16 @@ def _average_hash(path):
     return value
 
 
+def _verification_thumbnail(image):
+    gray = image.convert("L").resize(VERIFY_THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
+    return base64.b64encode(gray.tobytes()).decode("ascii")
+
+
+def _verification_color_thumbnail(image):
+    rgb = image.convert("RGB").resize(VERIFY_COLOR_SIZE, Image.Resampling.LANCZOS)
+    return base64.b64encode(rgb.tobytes()).decode("ascii")
+
+
 def _sha256_file(path):
     digest = hashlib.sha256()
     with open(path, "rb") as stream:
@@ -311,7 +332,7 @@ def _cache_digest(payload):
 
 
 def _load_deep_cache(cache_path, paths, root, max_hamming, logger, cache_source_id=None,
-                     verify_hashes=False):
+                     verify_hashes=False, fallback_allowed=True):
     """Verify cache integrity and stat fingerprint; optionally recompute all image SHA-256."""
     cache_path = Path(cache_path)
     try:
@@ -325,6 +346,8 @@ def _load_deep_cache(cache_path, paths, root, max_hamming, logger, cache_source_
             raise ValueError("deep scan algorithm version changed")
         if payload.get("near_duplicate_algorithm_version") != NEAR_DUPLICATE_ALGORITHM_VERSION:
             raise ValueError("near duplicate algorithm version changed")
+        if payload.get("near_verification_algorithm_version") != NEAR_VERIFICATION_ALGORITHM_VERSION:
+            raise ValueError("near duplicate verification algorithm version changed")
         if payload.get("max_hamming") != max_hamming:
             raise ValueError("near duplicate threshold changed")
         if payload.get("dataset_root") != str(root.resolve()):
@@ -346,6 +369,10 @@ def _load_deep_cache(cache_path, paths, root, max_hamming, logger, cache_source_
                     or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", "")))
                     or not isinstance(item.get("phash"), int)
                     or not 0 <= item["phash"] < 2**64
+                    or not isinstance(item.get("verification_thumbnail"), str)
+                    or len(item["verification_thumbnail"]) != 4 * ((VERIFY_THUMBNAIL_SIZE[0] * VERIFY_THUMBNAIL_SIZE[1] + 2) // 3)
+                    or not isinstance(item.get("verification_color_thumbnail"), str)
+                    or len(item["verification_color_thumbnail"]) != 4 * ((VERIFY_COLOR_SIZE[0] * VERIFY_COLOR_SIZE[1] * 3 + 2) // 3)
                     or not isinstance(item.get("size"), list) or len(item["size"]) != 2
                     or any(not isinstance(v, int) or v <= 0 for v in item["size"])
                     or not isinstance(item.get("stat_size"), int)
@@ -381,7 +408,9 @@ def _load_deep_cache(cache_path, paths, root, max_hamming, logger, cache_source_
                 if current_sha != item["sha256"]:
                     raise ValueError(f"source image SHA-256 changed: {relative}")
             records.append({"path": str(path), "label": label, "sha256": current_sha,
-                            "phash": item["phash"], "size": item["size"],
+                            "phash": item["phash"], "verification_thumbnail": item["verification_thumbnail"],
+                            "verification_color_thumbnail": item["verification_color_thumbnail"],
+                            "size": item["size"],
                             "stat_size": current_stat.st_size, "stat_mtime_ns": current_stat.st_mtime_ns})
             if index % 5000 == 0:
                 _log(logger, f"DEEP cache integrity progress: {index:,}/{len(expected):,}; "
@@ -394,7 +423,10 @@ def _load_deep_cache(cache_path, paths, root, max_hamming, logger, cache_source_
                      f"no image decode/hash performed during cache reuse in {time.perf_counter()-started:.2f}s.")
         return records
     except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
-        _log(logger, f"DEEP cache miss: {exc}; performing a fresh decode and scan.")
+        if fallback_allowed:
+            _log(logger, f"DEEP cache miss: {exc}; a fresh decode and scan may be needed.")
+        else:
+            _log(logger, f"DEEP cache miss: {exc}; strict cache-hit mode forbids decode/hash fallback.")
         return None
 
 
@@ -408,7 +440,9 @@ def _write_deep_cache(cache_path, records, root, max_hamming, logger, cache_sour
         portable_records.append({
             "path": Path(row["path"]).resolve().relative_to(root.resolve()).as_posix(),
             "label": row["label"], "sha256": row["sha256"],
-            "phash": row["phash"], "size": row["size"],
+            "phash": row["phash"], "verification_thumbnail": row["verification_thumbnail"],
+            "verification_color_thumbnail": row["verification_color_thumbnail"],
+            "size": row["size"],
             "stat_size": row["stat_size"], "stat_mtime_ns": row["stat_mtime_ns"],
         })
     portable_records.sort(key=lambda item: item["path"])
@@ -416,6 +450,7 @@ def _write_deep_cache(cache_path, records, root, max_hamming, logger, cache_sour
         "cache_schema_version": DEEP_SCAN_CACHE_SCHEMA_VERSION,
         "deep_scan_algorithm_version": DEEP_SCAN_ALGORITHM_VERSION,
         "near_duplicate_algorithm_version": NEAR_DUPLICATE_ALGORITHM_VERSION,
+        "near_verification_algorithm_version": NEAR_VERIFICATION_ALGORITHM_VERSION,
         "max_hamming": max_hamming,
         "dataset_root": str(root.resolve()),
         "cache_source_id": cache_source_id,
@@ -442,15 +477,14 @@ def _write_deep_cache(cache_path, records, root, max_hamming, logger, cache_sour
             temporary.unlink(missing_ok=True)
 
 
-def _near_duplicate_pairs(records, max_hamming=5):
-    """Return direct candidate pairs without transitive closure.
+def _iter_near_duplicate_candidates(records, max_hamming=5):
+    """Yield aHash candidate pairs; a candidate is not evidence of duplication.
 
     Six bands guarantee that a pair at Hamming distance <= 5 shares at least one
-    complete band: five changed bits can affect at most five of the six bands.
+    complete band: five changed bits can affect at most five of six bands. This
+    deliberately favors candidate recall; the independent pixel verifier follows.
     """
     buckets = defaultdict(list)
-    pairs = []
-    seen = set()
     if not 0 <= max_hamming <= 5:
         raise ValueError("The six-band candidate index supports max_hamming from 0 through 5")
     bands = ((0, 11), (11, 11), (22, 11), (33, 11), (44, 10), (54, 10))
@@ -466,16 +500,164 @@ def _near_duplicate_pairs(records, max_hamming=5):
                 continue
             distance = (value ^ records[other]["phash"]).bit_count()
             if distance <= max_hamming:
-                key = (other, index)
-                if key not in seen:
-                    seen.add(key)
-                    pairs.append({"left": other, "right": index, "distance": distance})
-    return pairs
+                yield {"left": other, "right": index, "distance": distance}
+
+
+def _near_duplicate_pairs(records, max_hamming=5):
+    """Compatibility helper returning the first-stage candidate list for small tests."""
+    return list(_iter_near_duplicate_candidates(records, max_hamming=max_hamming))
+
+
+def _ssim_batch(left, right):
+    import numpy as np
+
+    x = left.astype(np.float32)
+    y = right.astype(np.float32)
+    mean_x, mean_y = x.mean(axis=(1, 2)), y.mean(axis=(1, 2))
+    centered_x = x - mean_x[:, None, None]
+    centered_y = y - mean_y[:, None, None]
+    var_x = np.mean(centered_x * centered_x, axis=(1, 2))
+    var_y = np.mean(centered_y * centered_y, axis=(1, 2))
+    cov = np.mean(centered_x * centered_y, axis=(1, 2))
+    c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+    numerator = (2 * mean_x * mean_y + c1) * (2 * cov + c2)
+    denominator = (mean_x * mean_x + mean_y * mean_y + c1) * (var_x + var_y + c2)
+    return numerator / np.maximum(denominator, 1e-12)
+
+
+def _verify_near_duplicate_candidates(records, max_hamming=5, *, batch_size=2048,
+                                      logger=print, progress_every=250000,
+                                      collect_all_uncertain=False):
+    """Verify aHash candidates using aligned grayscale SSIM/MAE under D4 transforms.
+
+    High-confidence matches require both SSIM >= 0.985 and MAE <= 4/255. Clear
+    non-matches are rejected; the intermediate band is reported as uncertain and
+    blocks release until reviewed. This is a whole-image verifier, not leaf identity.
+    """
+    import numpy as np
+
+    if not records:
+        return {"verified_pairs": [], "uncertain_pair_samples": [],
+                "uncertain_pair_samples_by_label": {"same_label": [], "cross_label": []},
+                "uncertain_pairs_all": [], "rejected_pair_samples": [],
+                "counts": {"candidates": 0, "verified": 0, "uncertain": 0, "rejected": 0,
+                           "verified_same_label": 0, "verified_cross_label": 0,
+                           "uncertain_same_label": 0, "uncertain_cross_label": 0,
+                           "rejected_same_label": 0, "rejected_cross_label": 0},
+                "verification": {"algorithm_version": NEAR_VERIFICATION_ALGORITHM_VERSION,
+                                 "thumbnail": f"grayscale {VERIFY_THUMBNAIL_SIZE[0]}x{VERIFY_THUMBNAIL_SIZE[1]}",
+                                 "verified_rule": {"ssim_min": VERIFY_SSIM_THRESHOLD,
+                                                   "grayscale_mae_max": VERIFY_MAE_THRESHOLD,
+                                                   "rgb_thumbnail_mae_max": VERIFY_COLOR_MAE_THRESHOLD},
+                                 "uncertain_rule": {"ssim_min": UNCERTAIN_SSIM_FLOOR,
+                                                    "grayscale_mae_max": UNCERTAIN_MAE_CEILING,
+                                                    "rgb_thumbnail_mae_max": UNCERTAIN_COLOR_MAE_CEILING}}}
+    features = np.stack([
+        np.frombuffer(base64.b64decode(row["verification_thumbnail"], validate=True), dtype=np.uint8)
+        .reshape(VERIFY_THUMBNAIL_SIZE[1], VERIFY_THUMBNAIL_SIZE[0]) for row in records
+    ])
+    color_features = np.stack([
+        np.frombuffer(base64.b64decode(row["verification_color_thumbnail"], validate=True), dtype=np.uint8)
+        .reshape(VERIFY_COLOR_SIZE[1], VERIFY_COLOR_SIZE[0], 3) for row in records
+    ])
+    verified, uncertain_by_label, uncertain_all, rejected = [], {"same_label": [], "cross_label": []}, [], []
+    counts = Counter()
+    batch = []
+
+    def flush(items):
+        if not items:
+            return
+        left = features[[pair["left"] for pair in items]]
+        right = features[[pair["right"] for pair in items]]
+        left_color = color_features[[pair["left"] for pair in items]]
+        right_color = color_features[[pair["right"] for pair in items]]
+        verified_mask = np.zeros(len(items), dtype=bool)
+        uncertain_mask = np.zeros(len(items), dtype=bool)
+        best_ssim = np.full(len(items), -1.0, dtype=np.float32)
+        best_mae = np.full(len(items), np.inf, dtype=np.float32)
+        best_color_mae = np.full(len(items), np.inf, dtype=np.float32)
+        for rotation in range(4):
+            oriented = np.rot90(right, rotation, axes=(1, 2))
+            color_oriented = np.rot90(right_color, rotation, axes=(1, 2))
+            for flip in (False, True):
+                transformed = np.flip(oriented, axis=2) if flip else oriented
+                color_transformed = np.flip(color_oriented, axis=2) if flip else color_oriented
+                similarity = _ssim_batch(left, transformed)
+                mae = np.mean(np.abs(left.astype(np.int16) - transformed.astype(np.int16)), axis=(1, 2))
+                color_mae = np.mean(np.abs(left_color.astype(np.int16) - color_transformed.astype(np.int16)),
+                                    axis=(1, 2, 3))
+                matched = ((similarity >= VERIFY_SSIM_THRESHOLD) & (mae <= VERIFY_MAE_THRESHOLD)
+                           & (color_mae <= VERIFY_COLOR_MAE_THRESHOLD))
+                plausible = ((similarity >= UNCERTAIN_SSIM_FLOOR) & (mae <= UNCERTAIN_MAE_CEILING)
+                             & (color_mae <= UNCERTAIN_COLOR_MAE_CEILING))
+                verified_mask |= matched
+                uncertain_mask |= plausible & ~matched
+                better = similarity > best_ssim
+                best_ssim[better] = similarity[better]
+                best_mae[better] = mae[better]
+                best_color_mae[better] = color_mae[better]
+        for index, pair in enumerate(items):
+            entry = {**pair, "ssim": round(float(best_ssim[index]), 6),
+                     "mae_gray_0_255": round(float(best_mae[index]), 4),
+                     "mae_rgb_0_255": round(float(best_color_mae[index]), 4)}
+            label_key = "same_label" if records[pair["left"]]["label"] == records[pair["right"]]["label"] else "cross_label"
+            if verified_mask[index]:
+                counts["verified"] += 1
+                counts[f"verified_{label_key}"] += 1
+                verified.append(entry)
+            elif uncertain_mask[index]:
+                counts["uncertain"] += 1
+                counts[f"uncertain_{label_key}"] += 1
+                if collect_all_uncertain:
+                    uncertain_all.append(entry)
+                if collect_all_uncertain or len(uncertain_by_label[label_key]) < NEAR_AUDIT_SAMPLE_LIMIT:
+                    uncertain_by_label[label_key].append(entry)
+            else:
+                counts["rejected"] += 1
+                counts[f"rejected_{label_key}"] += 1
+                if len(rejected) < NEAR_AUDIT_SAMPLE_LIMIT:
+                    rejected.append(entry)
+
+    for pair in _iter_near_duplicate_candidates(records, max_hamming=max_hamming):
+        counts["candidates"] += 1
+        batch.append(pair)
+        if len(batch) >= batch_size:
+            flush(batch)
+            batch.clear()
+        if progress_every and counts["candidates"] % progress_every == 0:
+            _log(logger, f"Near duplicate verification: {counts['candidates']:,} candidates; "
+                         f"verified={counts['verified']:,}, uncertain={counts['uncertain']:,}, "
+                         f"rejected={counts['rejected']:,}.")
+    flush(batch)
+    for key in ("candidates", "verified", "uncertain", "rejected",
+                "verified_same_label", "verified_cross_label",
+                "uncertain_same_label", "uncertain_cross_label",
+                "rejected_same_label", "rejected_cross_label"):
+        counts.setdefault(key, 0)
+    uncertain_samples = (uncertain_by_label["same_label"][:NEAR_AUDIT_SAMPLE_LIMIT // 2]
+                         + uncertain_by_label["cross_label"][:NEAR_AUDIT_SAMPLE_LIMIT // 2])
+    return {"verified_pairs": verified, "uncertain_pair_samples": uncertain_samples,
+            "uncertain_pair_samples_by_label": uncertain_by_label,
+            "uncertain_pairs_all": uncertain_all if collect_all_uncertain else None,
+            "rejected_pair_samples": rejected,
+            "counts": dict(counts), "verification": {
+                "algorithm_version": NEAR_VERIFICATION_ALGORITHM_VERSION,
+                "thumbnail": {"grayscale": f"{VERIFY_THUMBNAIL_SIZE[0]}x{VERIFY_THUMBNAIL_SIZE[1]}",
+                              "rgb": f"{VERIFY_COLOR_SIZE[0]}x{VERIFY_COLOR_SIZE[1]}"},
+                "transforms": ["rot90", "rot180", "rot270", "horizontal_flip_each"],
+                "verified_rule": {"ssim_min": VERIFY_SSIM_THRESHOLD,
+                                  "grayscale_mae_max": VERIFY_MAE_THRESHOLD,
+                                  "rgb_thumbnail_mae_max": VERIFY_COLOR_MAE_THRESHOLD},
+                "uncertain_rule": {"ssim_min": UNCERTAIN_SSIM_FLOOR,
+                                   "grayscale_mae_max": UNCERTAIN_MAE_CEILING,
+                                   "rgb_thumbnail_mae_max": UNCERTAIN_COLOR_MAE_CEILING},
+                "uncertain_sample_limit": NEAR_AUDIT_SAMPLE_LIMIT,
+            }}
 
 
 def deep_scan(inventory, logger=print, progress_every=1000, max_hamming=5,
               cache_path=None, reuse_cache=False, verify_cache_hashes=False,
-              cache_source_id=None):
+              cache_source_id=None, require_cache_hit=False, collect_all_uncertain=False):
     """Decode/hash images, then report direct perceptual candidate pairs (no chaining)."""
     if not 0 <= max_hamming <= 5:
         raise ValueError("The six-band candidate index supports max_hamming from 0 through 5")
@@ -513,8 +695,12 @@ def deep_scan(inventory, logger=print, progress_every=1000, max_hamming=5,
     _log(logger, f"DEEP integrity scan started for {len(paths):,} images: decode, SHA-256, average hash.")
     records = (_load_deep_cache(cache_path, paths, root, max_hamming, logger,
                                 cache_source_id=cache_source_id,
-                                verify_hashes=verify_cache_hashes)
+                                verify_hashes=verify_cache_hashes,
+                                fallback_allowed=not require_cache_hit)
                if reuse_cache and cache_path else None)
+    if require_cache_hit and records is None:
+        raise RuntimeError("COMPATIBLE_DEEP_CACHE_REQUIRED: cache was absent, invalid, or incompatible; "
+                           "no image decode/hash scan was started.")
     errors = []
     cache_hit = records is not None
     if records is None:
@@ -527,13 +713,17 @@ def deep_scan(inventory, logger=print, progress_every=1000, max_hamming=5,
                     image.verify()
                 with Image.open(path) as image:
                     size = list(image.size)
+                    verification_thumbnail = _verification_thumbnail(image)
+                    verification_color_thumbnail = _verification_color_thumbnail(image)
                 sha = _sha256_file(path)
                 phash = _average_hash(path)
                 stat = Path(path).stat()
                 if (stat.st_size, stat.st_mtime_ns) != (stat_before.st_size, stat_before.st_mtime_ns):
                     raise OSError(f"Image changed during deep scan: {path}")
                 record = {"path": path, "label": label, "sha256": sha, "phash": phash,
-                          "size": size, "stat_size": stat.st_size, "stat_mtime_ns": stat.st_mtime_ns}
+                          "verification_thumbnail": verification_thumbnail,
+                          "verification_color_thumbnail": verification_color_thumbnail, "size": size,
+                          "stat_size": stat.st_size, "stat_mtime_ns": stat.st_mtime_ns}
                 records.append(record)
                 exact[sha].append(path)
             except (OSError, ValueError, UnidentifiedImageError) as exc:
@@ -549,18 +739,71 @@ def deep_scan(inventory, logger=print, progress_every=1000, max_hamming=5,
         for record in records:
             exact[record["sha256"]].append(record["path"])
 
-    near_pairs = _near_duplicate_pairs(records, max_hamming=max_hamming)
-    near = [[records[pair["left"]]["path"], records[pair["right"]]["path"]]
-            for pair in near_pairs]
+    near_result = _verify_near_duplicate_candidates(records, max_hamming=max_hamming, logger=logger,
+                                                    collect_all_uncertain=collect_all_uncertain)
+    near_pairs = []
+    for pair in near_result["verified_pairs"]:
+        near_pairs.append({"path_a": records[pair["left"]]["path"],
+                           "path_b": records[pair["right"]]["path"],
+                           "label_a": records[pair["left"]]["label"],
+                           "label_b": records[pair["right"]]["label"],
+                           "distance": pair["distance"], "ssim": pair["ssim"],
+                           "mae_gray_0_255": pair["mae_gray_0_255"],
+                           "mae_rgb_0_255": pair["mae_rgb_0_255"]})
+    uncertain_pairs = []
+    for pair in near_result["uncertain_pair_samples"]:
+        uncertain_pairs.append({"path_a": records[pair["left"]]["path"],
+                                "path_b": records[pair["right"]]["path"],
+                                "label_a": records[pair["left"]]["label"],
+                                "label_b": records[pair["right"]]["label"],
+                                "distance": pair["distance"], "ssim": pair["ssim"],
+                                "mae_gray_0_255": pair["mae_gray_0_255"],
+                                "mae_rgb_0_255": pair["mae_rgb_0_255"]})
+    uncertain_pairs_by_label = {"same_label": [], "cross_label": []}
+    for category, pairs in near_result["uncertain_pair_samples_by_label"].items():
+        uncertain_pairs_by_label[category] = [{
+            "path_a": records[pair["left"]]["path"], "path_b": records[pair["right"]]["path"],
+            "label_a": records[pair["left"]]["label"], "label_b": records[pair["right"]]["label"],
+            "distance": pair["distance"], "ssim": pair["ssim"],
+            "mae_gray_0_255": pair["mae_gray_0_255"], "mae_rgb_0_255": pair["mae_rgb_0_255"],
+        } for pair in pairs]
+    uncertain_pairs_all = None
+    if near_result["uncertain_pairs_all"] is not None:
+        uncertain_pairs_all = []
+        for pair in near_result["uncertain_pairs_all"]:
+            uncertain_pairs_all.append({
+                "path_a": records[pair["left"]]["path"], "path_b": records[pair["right"]]["path"],
+                "label_a": records[pair["left"]]["label"], "label_b": records[pair["right"]]["label"],
+                "distance": pair["distance"], "ssim": pair["ssim"],
+                "mae_gray_0_255": pair["mae_gray_0_255"], "mae_rgb_0_255": pair["mae_rgb_0_255"],
+            })
+    rejected_pairs = []
+    for pair in near_result["rejected_pair_samples"]:
+        rejected_pairs.append({"path_a": records[pair["left"]]["path"],
+                               "path_b": records[pair["right"]]["path"],
+                               "label_a": records[pair["left"]]["label"],
+                               "label_b": records[pair["right"]]["label"],
+                               "distance": pair["distance"], "ssim": pair["ssim"],
+                               "mae_gray_0_255": pair["mae_gray_0_255"],
+                               "mae_rgb_0_255": pair["mae_rgb_0_255"]})
     elapsed = time.perf_counter() - started
     _log(logger, f"DEEP scan complete: valid={len(records):,}, errors={len(errors):,}, "
                  f"exact_groups={sum(len(v)>1 for v in exact.values()):,}, "
-                 f"near_pairs={len(near_pairs):,}, cache={'hit' if cache_hit else 'miss'}, {elapsed:.2f}s.")
+                 f"near_candidates={near_result['counts'].get('candidates', 0):,}, "
+                 f"verified={len(near_pairs):,}, uncertain={near_result['counts'].get('uncertain', 0):,}, "
+                 f"rejected={near_result['counts'].get('rejected', 0):,}, "
+                 f"cache={'hit' if cache_hit else 'miss'}, {elapsed:.2f}s.")
     return {"records": records, "errors": errors,
             "duplicates": [paths for paths in exact.values() if len(paths) > 1],
-            "near_duplicates": near, "near_duplicate_pairs": [
-                {"path_a": records[pair["left"]]["path"], "path_b": records[pair["right"]]["path"],
-                 "distance": pair["distance"]} for pair in near_pairs],
+            "near_duplicates": [[pair["path_a"], pair["path_b"]] for pair in near_pairs],
+            "near_duplicate_pairs": near_pairs,
+            "near_duplicate_candidate_count": near_result["counts"].get("candidates", 0),
+            "near_verification_counts": near_result["counts"],
+            "near_uncertain_pair_samples": uncertain_pairs,
+            "near_uncertain_pair_samples_by_label": uncertain_pairs_by_label,
+            "near_uncertain_pairs_all": uncertain_pairs_all,
+            "near_rejected_pair_samples": rejected_pairs,
+            "near_verification": near_result["verification"],
             "cache_status": "hit" if cache_hit else "miss",
             "dataset_fingerprint": _records_fingerprint([
                 dict(record, path=Path(record["path"]).resolve().relative_to(root.resolve()).as_posix())

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.data.contract import validate_manifest, write_dataset_contract
+from src.data.contract import validate_manifest, validate_verified_near_pairs, write_dataset_contract
 from src.training.train import _read_verified_manifest
 
 
@@ -46,9 +46,13 @@ class DatasetContractTests(unittest.TestCase):
             self.assertEqual(validation["class_to_index"], {"a": 0, "b": 1, "c": 2})
             self.assertEqual(validation["counts"], {"test": 1, "train": 1, "validation": 1})
             self.assertEqual(len(validation["dataset_fingerprint"]), 64)
-            write_dataset_contract(Path(tmp), validation, seed=42)
+            contract_path = write_dataset_contract(Path(tmp), validation, seed=42)
+            with self.assertRaisesRegex(ValueError, "not explicitly released"):
+                _read_verified_manifest(manifest, root)
+            contract = json.loads(contract_path.read_text(encoding="utf-8"))
+            contract["release_status"] = "READY"  # explicit human-approval fixture
+            contract_path.write_text(json.dumps(contract), encoding="utf-8")
             self.assertEqual(_read_verified_manifest(manifest, root)["class_names"], ["a", "b", "c"])
-            contract_path = Path(tmp) / "dataset_contract.json"
             contract = json.loads(contract_path.read_text(encoding="utf-8"))
             contract["manifest_hash"] = "wrong"
             contract_path.write_text(json.dumps(contract), encoding="utf-8")
@@ -122,8 +126,35 @@ class DatasetContractTests(unittest.TestCase):
             contract = json.loads(contract_path.read_text(encoding="utf-8"))
             contract["release_status"] = "REVIEW_REQUIRED"
             contract_path.write_text(json.dumps(contract), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "not released"):
+            with self.assertRaisesRegex(ValueError, "not explicitly released"):
                 _read_verified_manifest(manifest, root)
+            # Preliminary mode may inspect this manifest through an explicit
+            # opt-in, while the default canonical training gate still refuses it.
+            self.assertEqual(_read_verified_manifest(
+                manifest, root, allow_review_required=True)["class_names"], ["class_a"])
+
+    def test_verified_near_pair_audit_requires_same_group_and_split(self):
+        validation = {"rows": [
+            {"path": "class/a.png", "label": "class", "split": "train", "group_id": "verified-g"},
+            {"path": "class/b.png", "label": "class", "split": "train", "group_id": "verified-g"},
+        ]}
+        with tempfile.TemporaryDirectory() as tmp:
+            audit = Path(tmp) / "quarantine_audit.json"
+            pair = {"path_a": "class/a.png", "path_b": "class/b.png"}
+            audit.write_text(json.dumps({"verified_near_pairs": [pair], "quarantined_samples": []}), encoding="utf-8")
+            self.assertEqual(validate_verified_near_pairs(validation, audit), 1)
+            validation["rows"][1]["split"] = "test"
+            with self.assertRaisesRegex(ValueError, "crosses splits"):
+                validate_verified_near_pairs(validation, audit)
+
+    def test_verified_pair_omission_requires_both_paths_in_quarantine_audit(self):
+        validation = {"rows": [{"path": "a.png", "label": "a", "split": "train", "group_id": "g"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            audit = Path(tmp) / "quarantine_audit.json"
+            audit.write_text(json.dumps({"verified_near_pairs": [
+                {"path_a": "a.png", "path_b": "b.png"}], "quarantined_samples": []}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "only one retained"):
+                validate_verified_near_pairs(validation, audit)
 
 
 if __name__ == "__main__":

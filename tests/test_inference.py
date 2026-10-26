@@ -49,8 +49,18 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(result['status'],'error'); self.assertIsNone(result['label']); self.assertIn('TensorFlow is unavailable',result['message'])
     def test_mobilenet_preprocessing(self):
         payload={'class_names':['healthy','sick'],'preprocessing':'mobilenetv2_minus1_1','model_version':'0.1','dataset_version':'pv-test'}; (self.root/'class_names.json').write_text(json.dumps(payload),encoding='utf8')
+        (self.root/'cnn.keras').rename(self.root/'mobilenetv2.keras')
         model=FakeModel([0.9,0.1])
-        with patch.object(predictor,'_load_model',return_value=model): predictor.predict(self.image,'cnn',model_dir=self.root)
+        with patch.object(predictor,'_load_model',return_value=model): predictor.predict(self.image,'mobilenetv2',model_dir=self.root)
         self.assertAlmostEqual(float(model.seen.min()),-1.0); self.assertAlmostEqual(float(model.seen.max()),1.0)
+
+    def test_model_preprocessing_mismatch_is_rejected(self):
+        payload={'class_names':['Apple___healthy','Apple___scab'],'preprocessing':'mobilenetv2_minus1_1','model_version':'0.1','dataset_version':'pv-test'}
+        (self.root/'class_names.json').write_text(json.dumps(payload),encoding='utf8')
+        model=FakeModel([0.9,0.1])
+        with patch.object(predictor,'_load_model',return_value=model):
+            result=predictor.predict(self.image,'cnn',model_dir=self.root)
+        self.assertEqual(result['status'],'error')
+        self.assertIn('preprocessing does not match',result['message'])
 
 if __name__=='__main__': unittest.main()

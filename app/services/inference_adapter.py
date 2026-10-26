@@ -17,6 +17,7 @@ Key Principles:
   5. prediction_successful (model returned valid diagnosis)
 """
 
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -30,6 +31,15 @@ from app.config import AVAILABLE_MODELS, CONFIGS_DIR, MODELS_DIR, RUNS_DIR
 logger = logging.getLogger(__name__)
 
 Tuple_Ready_Status = Tuple[bool, str, Dict[str, Any]]
+
+
+def _compute_sha256(path: Path) -> str:
+    """Compute SHA-256 hash of a file in streaming chunks."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class InferenceAdapter:
@@ -60,6 +70,19 @@ class InferenceAdapter:
     ) -> Tuple[bool, str, Dict[str, Any]]:
         """Validate that metadata file adheres strictly to docs/ML_INTERFACE.md contract.
 
+        FAIL-CLOSED rules:
+        - Metadata file must exist, be non-empty, and valid JSON dict.
+        - class_names: Must be a list of EXACTLY 38 unique, non-empty string labels.
+        - class_to_index: Must be present, a dict with exactly 38 entries matching class_names,
+          and each class_names[i] MUST map to index i.
+        - preprocessing: Must be explicitly declared and compatible:
+          * 'cnn' -> 'cnn_0_1'
+          * 'mobilenetv2' -> 'mobilenetv2_minus1_1'
+        - input_shape: Must be [224, 224, 3].
+        - model_name: If present, must match model_key.
+        - inference_eligible: If present, must not be False.
+        - release_status: If present, must not be 'REVIEW_REQUIRED'.
+
         Args:
             meta_path: Path to companion class_names.json.
             model_key: Expected model ('cnn' or 'mobilenetv2').
@@ -71,59 +94,88 @@ class InferenceAdapter:
             return False, f"Tệp metadata '{meta_path}' không tồn tại hoặc không phải là tệp.", {}
 
         try:
-            content = meta_path.read_text(encoding="utf-8").strip()
+            content = meta_path.read_text(encoding="utf-8-sig").strip()
             if not content:
                 return False, f"Tệp metadata '{meta_path.name}' rỗng (0 bytes).", {}
             payload = json.loads(content)
         except Exception as exc:
             return False, f"Tệp metadata '{meta_path.name}' bị hỏng (corrupted JSON): {exc}", {}
 
-        if isinstance(payload, list):
-            payload = {"class_names": payload}
         if not isinstance(payload, dict):
-            return False, "Metadata phải là đối tượng JSON hoặc danh sách nhãn.", {}
+            return False, "Metadata phải là đối tượng JSON (dictionary).", {}
 
+        # 1. Validate class_names: exactly 38 unique non-empty strings
         names = payload.get("class_names")
-        if not isinstance(names, list) or not names or any(not isinstance(n, str) or not n.strip() for n in names):
-            return False, "Trường 'class_names' trong metadata phải là danh sách chuỗi không rỗng.", {}
-        if len(set(names)) != len(names):
-            return False, "Trường 'class_names' trong metadata chứa nhãn trùng lặp.", {}
+        if not isinstance(names, list):
+            return False, "Trường 'class_names' trong metadata phải là danh sách (list).", payload
+        if len(names) != 38:
+            return False, f"Số lượng nhãn phân lớp không đúng: Yêu cầu đúng 38 lớp nhưng tìm thấy {len(names)} lớp.", payload
+        if any(not isinstance(n, str) or not n.strip() for n in names):
+            return False, "Mỗi phần tử trong 'class_names' phải là chuỗi ký tự không rỗng.", payload
+        if len(set(names)) != 38:
+            return False, "Trường 'class_names' chứa tên lớp trùng lặp (không duy nhất).", payload
 
-        expected_prep = AVAILABLE_MODELS.get(model_key, {}).get("preprocessing")
+        # 2. Validate class_to_index mapping: must be present, complete, and exactly consistent
+        mapping = payload.get("class_to_index")
+        if not isinstance(mapping, dict):
+            return False, "Trường 'class_to_index' bắt buộc phải có và là một dictionary mapping.", payload
+        if len(mapping) != 38:
+            return False, f"Ánh xạ 'class_to_index' không đầy đủ: có {len(mapping)}/38 lớp.", payload
+        expected_map = {name: i for i, name in enumerate(names)}
+        if mapping != expected_map:
+            return False, "Ánh xạ 'class_to_index' không khớp với thứ tự chính xác của 'class_names'.", payload
+
+        # 3. Validate preprocessing: must be explicitly declared and compatible
+        expected_prep = {"cnn": "cnn_0_1", "mobilenetv2": "mobilenetv2_minus1_1"}.get(model_key)
         found_prep = payload.get("preprocessing")
-        if found_prep and expected_prep and found_prep != expected_prep:
+        if not found_prep or not isinstance(found_prep, str):
+            return False, f"Thiếu khai báo trường 'preprocessing' trong metadata cho mô hình '{model_key}'.", payload
+        if found_prep != expected_prep:
             return False, (
-                f"Tiền xử lý không tương thích: Mô hình '{model_key}' yêu cầu '{expected_prep}' "
+                f"Tiền xử lý không tương thích: Mô hình '{model_key}' yêu cầu chuẩn hóa '{expected_prep}' "
                 f"nhưng metadata khai báo '{found_prep}'."
             ), payload
 
-        shape = payload.get("input_shape", [224, 224, 3])
-        if list(shape) != [224, 224, 3]:
-            return False, f"Kích thước đầu vào {shape} không khớp với chuẩn [224, 224, 3].", payload
+        # 4. Validate input_shape: [224, 224, 3]
+        shape = payload.get("input_shape")
+        if shape is None or list(shape) != [224, 224, 3]:
+            return False, f"Kích thước đầu vào '{shape}' không khớp với chuẩn [224, 224, 3].", payload
 
+        # 5. Validate declared model_name
         declared_model = payload.get("model_name")
         if declared_model and declared_model != model_key:
             return False, (
-                f"Xung đột định danh mô hình: Metadata ghi nhận '{declared_model}' "
+                f"Xung đột định danh mô hình: Metadata ghi nhận model_name='{declared_model}' "
                 f"nhưng đang kiểm tra cho '{model_key}'."
             ), payload
 
-        mapping = payload.get("class_to_index")
-        if mapping is not None and isinstance(mapping, dict):
-            expected_map = {name: i for i, name in enumerate(names)}
-            if mapping != expected_map:
-                return False, "Ánh xạ 'class_to_index' không khớp với thứ tự 'class_names'.", payload
+        # 6. Validate inference eligibility & release status (MUST be explicitly approved - no defaults)
+        if "inference_eligible" not in payload:
+            return False, "Metadata thiếu trường 'inference_eligible' (bắt buộc, không được mặc định ngầm).", payload
+        if payload["inference_eligible"] is not True:
+            return False, f"Mô hình không đủ điều kiện suy luận (inference_eligible={payload['inference_eligible']}).", payload
+
+        if "release_status" not in payload:
+            return False, "Metadata thiếu trường 'release_status' (bắt buộc, không được mặc định ngầm).", payload
+        if payload["release_status"] not in ["READY", "APPROVED", "RELEASED"]:
+            return False, (
+                f"Mô hình chưa có trạng thái phát hành được phê duyệt tường minh: "
+                f"release_status='{payload['release_status']}' (yêu cầu 'READY', 'APPROVED' hoặc 'RELEASED')."
+            ), payload
 
         return True, "Metadata hợp lệ.", payload
 
     def resolve_model_paths(self, model_key: str) -> Tuple[Optional[Path], Optional[Path]]:
         """Resolve the location of model weights and companion metadata.
 
-        Searches in priority order:
-        1. Canonical deployed models: artifacts/models/{model_key}/{model_key}.keras & class_names.json
-        2. Direct models root: artifacts/models/{model_key}.keras or {model_key}_best.keras
-        3. Training runs: latest valid run in artifacts/runs/ matching {model_key}*
-        4. Companion metadata: class_names.json in model/run dir, artifacts/models/, or configs/
+        Strictly enforces:
+        1. Checkpoints must be standardized by the importer into:
+           artifacts/models/<model_key>/<model_key>.keras
+        2. Companion metadata must be in:
+           artifacts/models/<model_key>/class_names.json
+        3. Checkpoint SHA256 checksum must match import_metadata.json
+        4. Metadata must pass fail-closed validation (38 classes, unique, exact mapping, declared preprocessing).
+        5. Does NOT automatically load raw runs from artifacts/runs/ or unverified files.
 
         Returns:
             Tuple of (weights_path or None, metadata_path or None)
@@ -131,68 +183,59 @@ class InferenceAdapter:
         if model_key not in AVAILABLE_MODELS:
             return None, None
 
-        model_info = AVAILABLE_MODELS[model_key]
+        standard_dir = MODELS_DIR / model_key
+        checkpoint_path = standard_dir / f"{model_key}.keras"
+        meta_path = standard_dir / "class_names.json"
+        import_meta_path = standard_dir / "import_metadata.json"
 
-        # Weights candidates in priority order (deployed models)
-        weights_candidates = [
-            MODELS_DIR / model_key / f"{model_key}.keras",
-            MODELS_DIR / model_key / model_info["weights_file"],
-            MODELS_DIR / f"{model_key}.keras",
-            MODELS_DIR / model_info["weights_file"],
-            MODELS_DIR / model_info["fallback_weights_file"],
-        ]
+        # Checkpoint and metadata must both exist at standardized locations
+        if not (checkpoint_path.exists() and checkpoint_path.is_file() and checkpoint_path.stat().st_size > 0):
+            return None, None
+        if not (meta_path.exists() and meta_path.is_file() and meta_path.stat().st_size > 0):
+            return None, None
 
-        found_weights: Optional[Path] = None
-        for p in weights_candidates:
-            if p.exists() and p.is_file() and p.stat().st_size > 0:
-                found_weights = p
-                break
+        # Verify import_metadata.json and checksum
+        if not (import_meta_path.exists() and import_meta_path.is_file() and import_meta_path.stat().st_size > 0):
+            logger.warning("Checkpoint in %s has no import_metadata.json; refusing unverified model", standard_dir)
+            return None, None
 
-        # Metadata candidates in priority order
-        meta_candidates = [
-            MODELS_DIR / model_key / "class_names.json",
-            MODELS_DIR / "class_names.json",
-            CONFIGS_DIR / "class_names.json",
-        ]
+        try:
+            import_info = json.loads(import_meta_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(import_info, dict):
+                logger.warning("Invalid import_metadata.json in %s", standard_dir)
+                return None, None
+            if import_info.get("model_name") != model_key:
+                logger.warning("Import metadata model mismatch: %s != %s", import_info.get("model_name"), model_key)
+                return None, None
 
-        found_meta: Optional[Path] = None
-        for m in meta_candidates:
-            if m.exists() and m.is_file() and m.stat().st_size > 0:
-                is_valid, _, _ = self.validate_model_metadata(m, model_key)
-                if is_valid:
-                    found_meta = m
-                    break
+            # Explicit approval required - no defaults, reject UNKNOWN or missing
+            if "inference_eligible" not in import_info or import_info["inference_eligible"] is not True:
+                logger.warning("Model in %s is not explicitly inference_eligible=True (got %s)", standard_dir, import_info.get("inference_eligible"))
+                return None, None
+            if "release_status" not in import_info or import_info["release_status"] not in ["READY", "APPROVED", "RELEASED"]:
+                logger.warning("Model in %s does not have an approved release_status (got %s)", standard_dir, import_info.get("release_status"))
+                return None, None
 
-        # If not found in canonical deployment directory or metadata invalid, check latest valid run in artifacts/runs/
-        if (found_weights is None or found_meta is None) and RUNS_DIR.exists() and RUNS_DIR.is_dir():
-            try:
-                candidate_runs = []
-                for entry in RUNS_DIR.iterdir():
-                    if entry.is_dir() and (entry.name.startswith(model_key) or model_key in entry.name):
-                        candidate_runs.append(entry)
-                # Sort runs by modification time descending (newest run first)
-                candidate_runs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+            expected_sha = import_info.get("checkpoint_sha256")
+            if not expected_sha:
+                logger.warning("No checkpoint_sha256 in import_metadata.json for %s", model_key)
+                return None, None
 
-                for run_dir in candidate_runs:
-                    run_weights = run_dir / f"{model_key}.keras"
-                    if not (run_weights.exists() and run_weights.is_file() and run_weights.stat().st_size > 0):
-                        run_weights = run_dir / "best.keras"
-                    run_meta = run_dir / "class_names.json"
+            actual_sha = _compute_sha256(checkpoint_path)
+            if actual_sha != expected_sha:
+                logger.warning("Checkpoint checksum mismatch for %s: expected %s, got %s", checkpoint_path, expected_sha, actual_sha)
+                return None, None
+        except Exception as exc:
+            logger.warning("Failed to verify import_metadata.json for %s: %s", model_key, exc)
+            return None, None
 
-                    if run_weights.exists() and run_weights.is_file() and run_weights.stat().st_size > 0:
-                        # Verify metadata validity before accepting this candidate run
-                        if run_meta.exists() and run_meta.is_file() and run_meta.stat().st_size > 0:
-                            is_valid_meta, _, _ = self.validate_model_metadata(run_meta, model_key)
-                            if is_valid_meta:
-                                found_weights = run_weights
-                                found_meta = run_meta
-                                break
-                            else:
-                                logger.debug("Skipping run %s: invalid metadata", run_dir)
-            except Exception as scan_err:
-                logger.debug("Error scanning RUNS_DIR: %s", scan_err)
+        # Fail-closed metadata validation
+        is_valid_meta, msg, _ = self.validate_model_metadata(meta_path, model_key)
+        if not is_valid_meta:
+            logger.warning("Metadata validation failed for %s: %s", meta_path, msg)
+            return None, None
 
-        return found_weights, found_meta
+        return checkpoint_path, meta_path
 
     def is_model_ready(self, model_key: str) -> Tuple_Ready_Status:
         """Check whether the model weights, metadata, and predictor are ready.
@@ -218,62 +261,30 @@ class InferenceAdapter:
         expected_weights_file = expected_weights_dir / f"{model_key}.keras"
         expected_meta_file = expected_weights_dir / "class_names.json"
 
-        # Case 1: Weights missing
-        if weights_path is None:
+        # Case 1: Weights or metadata missing / unverified
+        if weights_path is None or meta_path is None:
             return (
                 False,
                 (
                     f"Mô hình {model_info['display_name']} chưa sẵn sàng: "
-                    f"Chưa tìm thấy tệp trọng số tại '{expected_weights_file}' hoặc '{MODELS_DIR / model_info['weights_file']}'."
+                    f"Chưa có checkpoint chuẩn hóa đã qua importer và xác minh checksum tại '{expected_weights_file}'."
                 ),
                 {
                     "weights_exist": False,
                     "expected_weights": str(expected_weights_file),
-                    "metadata_exist": meta_path is not None,
-                    "module_ready": module_ready,
-                },
-            )
-
-        # Case 2: Metadata missing
-        if meta_path is None:
-            return (
-                False,
-                (
-                    f"Mô hình {model_info['display_name']} thiếu tệp metadata: "
-                    f"Cần tệp 'class_names.json' tại '{expected_meta_file}' để ánh xạ nhãn dự đoán."
-                ),
-                {
-                    "weights_exist": True,
-                    "weights_path": str(weights_path),
                     "metadata_exist": False,
                     "expected_metadata": str(expected_meta_file),
                     "module_ready": module_ready,
+                    "status": "NOT_READY",
                 },
             )
 
-        # Case 3: Metadata invalid or incompatible
-        meta_valid, meta_msg, meta_details = self.validate_model_metadata(meta_path, model_key)
-        if not meta_valid:
-            return (
-                False,
-                f"Mô hình {model_info['display_name']} có metadata không hợp lệ: {meta_msg}",
-                {
-                    "weights_exist": True,
-                    "weights_path": str(weights_path),
-                    "metadata_exist": True,
-                    "metadata_path": str(meta_path),
-                    "metadata_valid": False,
-                    "metadata_error": meta_msg,
-                    "module_ready": module_ready,
-                },
-            )
-
-        # Case 4: Predictor module missing
+        # Case 2: Predictor module missing
         if not module_ready:
             return (
                 False,
                 (
-                    "Đã tìm thấy tệp trọng số và metadata, nhưng module suy luận "
+                    "Đã tìm thấy tệp trọng số chuẩn hóa và metadata, nhưng module suy luận "
                     "'src/inference/predictor.py' chưa khả dụng hoặc gặp lỗi khởi tạo."
                 ),
                 {
@@ -283,9 +294,12 @@ class InferenceAdapter:
                     "metadata_path": str(meta_path),
                     "metadata_valid": True,
                     "module_ready": False,
+                    "status": "NOT_READY",
                 },
             )
 
+        # Success case: Checkpoint & metadata verified
+        meta_valid, meta_msg, meta_details = self.validate_model_metadata(meta_path, model_key)
         return (
             True,
             f"Mô hình {model_info['display_name']} đã sẵn sàng suy luận.",
@@ -298,6 +312,7 @@ class InferenceAdapter:
                 "class_count": len(meta_details.get("class_names", [])),
                 "preprocessing": meta_details.get("preprocessing", model_info["preprocessing"]),
                 "module_ready": True,
+                "status": "READY",
             },
         )
 

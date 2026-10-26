@@ -127,6 +127,38 @@ def validate_manifest(manifest_path, dataset_root, *, verify_files=True, verify_
             "counts": {split: sum(row["split"] == split for row in rows) for split in sorted(SPLITS)}}
 
 
+def validate_verified_near_pairs(validation, audit_path):
+    """Ensure every retained verified duplicate pair shares label, split, and group ID."""
+    audit_path = Path(audit_path)
+    payload = json.loads(audit_path.read_text(encoding="utf-8-sig"))
+    pairs = payload.get("verified_near_pairs")
+    if not isinstance(pairs, list):
+        raise ValueError("Near-duplicate quarantine audit is missing verified_near_pairs")
+    rows = {row["path"]: row for row in validation["rows"]}
+    quarantined = {item.get("path") for item in payload.get("quarantined_samples", [])}
+    for index, pair in enumerate(pairs):
+        path_a, path_b = pair.get("path_a"), pair.get("path_b")
+        relative_a, relative_b = PurePosixPath(path_a or ""), PurePosixPath(path_b or "")
+        if (not path_a or not path_b or relative_a.is_absolute() or relative_b.is_absolute()
+                or ".." in relative_a.parts or ".." in relative_b.parts
+                or "\\" in path_a or "\\" in path_b):
+            raise ValueError(f"Verified near-pair audit has invalid relative paths at entry {index}")
+        row_a, row_b = rows.get(path_a), rows.get(path_b)
+        if (row_a is None) != (row_b is None):
+            raise ValueError(f"Verified near-duplicate pair has only one retained sample: {path_a}, {path_b}")
+        if row_a is None:
+            if path_a not in quarantined or path_b not in quarantined:
+                raise ValueError(f"Omitted verified near-pair is not fully documented as quarantined: {path_a}, {path_b}")
+            continue
+        if row_a["split"] != row_b["split"]:
+            raise ValueError(f"Leakage: verified near-duplicate pair crosses splits: {path_a}, {path_b}")
+        if row_a["group_id"] != row_b["group_id"]:
+            raise ValueError(f"Verified near-duplicate pair does not share group_id: {path_a}, {path_b}")
+        if row_a["label"] != row_b["label"]:
+            raise ValueError(f"Conflicting labels remain for verified near-duplicate pair: {path_a}, {path_b}")
+    return len(pairs)
+
+
 def write_dataset_contract(output_dir, validation, *, dataset_variant="color", seed=42,
                            ratios=(0.70, 0.15, 0.15)):
     output_dir = Path(output_dir)
@@ -142,6 +174,8 @@ def write_dataset_contract(output_dir, validation, *, dataset_variant="color", s
         "split_counts": validation["counts"],
         "seed": seed,
         "target_ratios": list(ratios),
+        # Contract creation is preparation only; release requires explicit human approval.
+        "release_status": "REVIEW_REQUIRED",
     }
     path = output_dir / "dataset_contract.json"
     path.write_text(json.dumps(contract, indent=2, ensure_ascii=False), encoding="utf-8")

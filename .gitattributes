@@ -1,0 +1,2 @@
+dataset_kaggle/*.zip filter=lfs diff=lfs merge=lfs -text
+dataset_kaggle/*deep_scan_cache*.json filter=lfs diff=lfs merge=lfs -text

@@ -22,7 +22,7 @@ def main(argv=None):
     parser.add_argument("--distribution", default="dataset_kaggle/class_distribution.csv")
     parser.add_argument("--output-dir", default="datasets/splits")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--deep-cache", help="Optional JSON cache path for per-image SHA-256/average-hash scan results")
+    parser.add_argument("--deep-cache", help="Optional JSON cache path for SHA-256, hash, and verifier thumbnails")
     parser.add_argument("--cache-source-id", default=os.environ.get("PLANTVILLAGE_DATASET_VERSION_ID"),
                         help="Stable dataset/version identifier bound into the cache; recommended form owner/dataset@version")
     parser.add_argument("--reuse-deep-cache", action="store_true",

@@ -6,7 +6,9 @@ from app.services.artifact_loader import (
     get_class_names,
     get_comparison_summary,
     get_dataset_summary,
+    get_model_evaluation_record,
     get_model_metrics,
+    get_preliminary_comparison_csv,
     list_evaluation_figures,
 )
 from app.services.image_validator import ImageValidationResult, validate_image_file
@@ -21,7 +23,9 @@ __all__ = [
     "get_class_names",
     "get_comparison_summary",
     "get_dataset_summary",
+    "get_model_evaluation_record",
     "get_model_metrics",
+    "get_preliminary_comparison_csv",
     "list_evaluation_figures",
     "validate_image_file",
 ]

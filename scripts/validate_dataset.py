@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.data.contract import validate_manifest
+from src.data.contract import validate_manifest, validate_verified_near_pairs
 from src.data.eda_scan import fast_inventory
 
 
@@ -75,6 +75,11 @@ def validate_dataset(dataset_root, *, expected_classes=38, manifest_path=None,
             validation = validate_manifest(manifest, root, verify_files=True, verify_hashes=verify_hashes,
                                            logger=logger)
             payload = json.loads(contract.read_text(encoding="utf-8-sig"))
+            if str(payload.get("contract_version", "0")) >= "1.3":
+                if not payload.get("quarantine_audit_sha256"):
+                    result["errors"].append("QUARANTINE_AUDIT_HASH_MISSING: canonical contract lacks audit checksum.")
+                if not payload.get("near_duplicate_audit_sha256"):
+                    result["errors"].append("NEAR_DUPLICATE_AUDIT_HASH_MISSING: canonical contract lacks audit checksum.")
             audit_digest = payload.get("quarantine_audit_sha256")
             if audit_digest:
                 audit_path = contract.parent / "quarantine_audit.json"
@@ -84,6 +89,20 @@ def validate_dataset(dataset_root, *, expected_classes=38, manifest_path=None,
                     actual_audit_digest = hashlib.sha256(audit_path.read_bytes()).hexdigest()
                     if actual_audit_digest != audit_digest:
                         result["errors"].append("QUARANTINE_AUDIT_HASH_MISMATCH: review artifact checksum differs.")
+            near_audit_digest = payload.get("near_duplicate_audit_sha256")
+            if near_audit_digest:
+                near_audit_path = contract.parent / "near_duplicate_audit.json"
+                if not near_audit_path.is_file():
+                    result["errors"].append("NEAR_DUPLICATE_AUDIT_MISSING: review artifact is absent.")
+                else:
+                    actual_near_audit_digest = hashlib.sha256(near_audit_path.read_bytes()).hexdigest()
+                    if actual_near_audit_digest != near_audit_digest:
+                        result["errors"].append("NEAR_DUPLICATE_AUDIT_HASH_MISMATCH: review artifact checksum differs.")
+            if str(payload.get("contract_version", "0")) >= "1.3" and payload.get("quarantine_audit_sha256"):
+                try:
+                    validate_verified_near_pairs(validation, contract.parent / "quarantine_audit.json")
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    result["errors"].append(f"VERIFIED_NEAR_DUPLICATE_SPLIT_INVALID: {exc}")
             comparisons = {
                 "manifest_hash": validation["manifest_hash"],
                 "dataset_fingerprint": validation["dataset_fingerprint"],
@@ -94,7 +113,7 @@ def validate_dataset(dataset_root, *, expected_classes=38, manifest_path=None,
                 "dataset_variant": "color",
             }
             mismatches = [key for key, expected in comparisons.items() if payload.get(key) != expected]
-            if payload.get("release_status", "READY") != "READY":
+            if payload.get("release_status") != "READY":
                 result["errors"].append(
                     "DATASET_RELEASE_PENDING: contract quarantine/warnings require review before training.")
             if shared_class_names is not None and shared_class_names != validation["class_names"]:

@@ -15,15 +15,17 @@ def code(source: str) -> dict:
 
 
 cells = [
-    markdown("""# Canonical manifest PlantVillage — deep validation
+    markdown("""# Canonical PlantVillage manifest — deep validation
 
-Notebook gọi cùng generator và cùng chính sách trong `src/data/manifest.py`; không có thuật toán chia tập song song. FAST EDA chỉ kiểm tra số lớp/số file. Deep scan đọc ảnh, xác minh SHA-256, tính average hash và tạo danh sách near-pair trực tiếp. Near-pair không bị nối thành connected component bắc cầu.
+This notebook calls the shared generator in src/data/manifest.py and does not implement another split pipeline. FAST inventory checks filenames and classes. DEEP scan decodes images, verifies SHA-256, creates aHash candidates, then verifies candidates with SSIM/MAE over grayscale and RGB thumbnails.
 
-Ảnh SHA-256 trùng cùng nhãn được giữ cùng split. Exact duplicate khác nhãn và near-pair khác nhãn bị cách ly, không đổi nhãn hoặc xóa ảnh gốc. Near-pair cùng nhãn nhưng nếu có nguy cơ rơi vào split khác thì cả hai nhóm SHA liên quan bị cách ly. Tất cả cách ly được ghi trong `quarantine_audit.json`; nếu có cách ly hoặc cảnh báo phân bố, contract mang `REVIEW_REQUIRED` và training validator sẽ chặn.
+64-bit aHash with Hamming distance <= 5 proposes candidates only. Similar aHash values do not establish that two images are duplicates and never directly trigger quarantine or split constraints. Only pixel-verified pairs affect leakage policy. Uncertain pairs are sampled for review and keep the contract REVIEW_REQUIRED. Exact SHA-256 remains conclusive byte identity; labels are never silently changed.
 
-Cache mặc định chỉ tái sử dụng khi schema/version/threshold/inventory, mount root, payload checksum và fingerprint size/mtime khớp. Với PlantVillage mount read-only trên Kaggle, chế độ này tránh decode/hash lại ảnh. Nếu input có thể chỉnh sửa, đặt `PLANTVILLAGE_VERIFY_CACHE_SHA256=1` để rehash mọi file trước khi tái sử dụng.
+The generator always writes REVIEW_REQUIRED for human review. It does not relabel or delete source images and never uses test data to select a checkpoint.
 
-Đặt `PLANTVILLAGE_DATASET_VERSION_ID` theo đúng dataset version đang attach, ví dụ `abdallahalidev/plantvillage-dataset@<version>`. Cache bị từ chối khi ID/version khác.
+The new deep-scan cache includes verifier thumbnails and is bound to schema, algorithm, dataset version, and fingerprints. Older caches are rejected because they lack the descriptors. Set PLANTVILLAGE_VERIFY_CACHE_SHA256=1 for strict source SHA verification.
+
+Set PLANTVILLAGE_DATASET_VERSION_ID to the exact attached version, such as abdallahalidev/plantvillage-dataset@<version>.
 """),
     code("""import os
 import sys
@@ -32,7 +34,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-# Set PLANT_DISEASE_PROJECT_ROOT tới thư mục package source đã attach.
+# Set PLANT_DISEASE_PROJECT_ROOT tá»›i thÆ° má»¥c package source Ä‘Ã£ attach.
 PROJECT_ROOT = Path(os.environ.get(
     'PLANT_DISEASE_PROJECT_ROOT', '/kaggle/input/plant-disease-ai-source'
 )).expanduser()
@@ -54,13 +56,13 @@ if DATASET_ROOT.name.lower() != 'color':
 print('Selected PlantVillage branch:', DATASET_ROOT)
 print('Other variants ignored:', versions)
 """),
-    markdown("""## Cấu hình output và cache deep scan
+    markdown("""## Review before release
 
-Lần đầu chạy, notebook tạo cache riêng ở `/kaggle/working/plantvillage_deep_scan_cache.json`. Cache được ghi sau khi deep scan hoàn tất, trước khi tạo split. Nếu lần chạy dừng sau scan, giữ/tải file cache này để dùng lần sau. Với kernel mới, có thể attach cache như Kaggle input và đặt `PLANTVILLAGE_DEEP_CACHE` tới file đó; notebook copy cache sang `/kaggle/working` rồi kiểm tra schema, fingerprint, version và SHA từng ảnh.
+Download the manifest, dataset contract, class mapping, split warnings, quarantine audit, near_duplicate_audit.json, and deep-scan cache. Run scripts/audit_near_duplicates.py to inspect counts and obtain deterministic verified/uncertain/rejected samples. Review sampled image pairs in the Kaggle-mounted dataset; the full image dataset does not need to be downloaded to a laptop.
 
-Mỗi lần chạy dùng thư mục output mới, rỗng. Nếu lần trước ghi `quarantine_audit.json` nhưng chưa có manifest, giữ lại để review và đổi `OUTPUT_DIR` sang tên mới; không xóa audit cũ.
+The generator always leaves the contract REVIEW_REQUIRED. Review exact conflicts, verified near pairs, uncertain samples, split counts, class mapping, fingerprints, and checksums before a separate human release decision. Unit tests do not prove duplicate/leakage behavior on the real dataset. SSIM/MAE compares whole-image similarity; it does not identify leaf identity and can miss crops, perspective, or lighting changes.
 """),
-    code("""OUTPUT_DIR = Path('/kaggle/working/canonical_manifest_run_02')
+    code("""OUTPUT_DIR = Path('/kaggle/working/canonical_manifest_run_03')
 CACHE_PATH = Path('/kaggle/working/plantvillage_deep_scan_cache.json')
 CACHE_SOURCE_ID = os.environ.get('PLANTVILLAGE_DATASET_VERSION_ID')
 if not CACHE_SOURCE_ID:
@@ -94,7 +96,7 @@ subprocess.run(command, cwd=PROJECT_ROOT, check=True)
 """),
     code("""required = [OUTPUT_DIR / name for name in (
     'manifest.csv', 'dataset_contract.json', 'class_names.json', 'split_warnings.json',
-    'quarantine_audit.json', 'validation_summary.json')]
+    'quarantine_audit.json', 'near_duplicate_audit.json', 'validation_summary.json')]
 missing = [str(path) for path in required if not path.is_file()]
 if missing:
     raise RuntimeError(f'OUTPUT_INCOMPLETE: {missing}')
@@ -107,6 +109,7 @@ print(json.dumps({
     'class_count': validation_summary['class_count'],
     'split_totals': validation_summary['split_totals'],
     'quarantine_summary': validation_summary['quarantine_summary'],
+    'near_duplicate_review_counts': json.loads((OUTPUT_DIR/'near_duplicate_audit.json').read_text(encoding='utf-8'))['counts'],
     'cache_status': validation_summary['deep_scan_cache_status'],
     'dataset_fingerprint': contract['dataset_fingerprint'],
     'manifest_sha256': contract['manifest_hash'],
@@ -114,9 +117,9 @@ print(json.dumps({
 }, ensure_ascii=False, indent=2))
 print('Kaggle outputs include:', [path.name for path in required], CACHE_PATH.name)
 """),
-    markdown("""## Kiểm tra trước khi phát hành
+    markdown("""## Kiá»ƒm tra trÆ°á»›c khi phÃ¡t hÃ nh
 
-Tải cả output manifest và cache. Review toàn bộ `quarantine_audit.json`, `split_warnings.json`, class counts, manifest checksum và dataset fingerprint. `REVIEW_REQUIRED` nghĩa là chưa được train; chỉ đổi trạng thái sau khi người quản lý dữ liệu review và duyệt chính sách. Không tuyên bố manifest VERIFIED chỉ từ unit tests. Average hash có thể va chạm, bỏ sót crop/rotation/ánh sáng khác nhau và không xác định được danh tính cùng một lá khi không có source/leaf ID.
+Táº£i cáº£ output manifest vÃ  cache. Review toÃ n bá»™ `quarantine_audit.json`, `split_warnings.json`, class counts, manifest checksum vÃ  dataset fingerprint. `REVIEW_REQUIRED` nghÄ©a lÃ  chÆ°a Ä‘Æ°á»£c train; chá»‰ Ä‘á»•i tráº¡ng thÃ¡i sau khi ngÆ°á»i quáº£n lÃ½ dá»¯ liá»‡u review vÃ  duyá»‡t chÃ­nh sÃ¡ch. KhÃ´ng tuyÃªn bá»‘ manifest VERIFIED chá»‰ tá»« unit tests. Average hash cÃ³ thá»ƒ va cháº¡m, bá» sÃ³t crop/rotation/Ã¡nh sÃ¡ng khÃ¡c nhau vÃ  khÃ´ng xÃ¡c Ä‘á»‹nh Ä‘Æ°á»£c danh tÃ­nh cÃ¹ng má»™t lÃ¡ khi khÃ´ng cÃ³ source/leaf ID.
 """),
 ]
 

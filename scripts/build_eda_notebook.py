@@ -123,7 +123,10 @@ if DEEP_EDA:
     deep = deep_scan(inventory, logger=print)
     deep_summary = {'valid_images': len(deep['records']), 'corrupt_images': deep['errors'],
                     'exact_duplicate_groups': deep['duplicates'],
-                    'near_duplicate_candidate_pairs': deep['near_duplicate_pairs'],
+                    'near_duplicate_candidate_pairs': deep['near_duplicate_candidate_count'],
+                    'near_verification_counts': deep['near_verification_counts'],
+                    'verified_duplicate_pair_sample': deep['near_duplicate_pairs'][:500],
+                    'uncertain_pair_sample': deep['near_uncertain_pair_samples'],
                     'image_size_counts': dict(Counter(f\"{r['size'][0]}x{r['size'][1]}\" for r in deep['records'])),
                     'elapsed_seconds': deep['elapsed_seconds'], 'hamming_threshold': 5}
     (OUTPUT_DIR/'deep_eda.json').write_text(json.dumps(deep_summary, ensure_ascii=False, indent=2), encoding='utf-8')

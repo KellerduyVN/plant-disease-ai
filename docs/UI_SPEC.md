@@ -70,23 +70,31 @@ Tích hợp thành phần `render_photography_guide()` tại trang Nhận diện
 
 ### 4.2. Màn hình 2: Nhận diện bệnh (`app/pages/detection.py`)
 - **Ba phương thức cung cấp ảnh linh hoạt:**
-  1. `📁 Tải tệp ảnh lên`: Hỗ trợ JPG/JPEG/PNG dung lượng tối đa 10MB.
-  2. `📷 Chụp từ Camera`: Chụp trực tiếp từ webcam/camera điện thoại qua `st.camera_input`.
+  1. `📁 Tải tệp ảnh lên`: Hỗ trợ JPG/JPEG/PNG/WEBP dung lượng tối đa 10MB. Tự động chuẩn hóa hướng ảnh qua EXIF transpose cho ảnh chụp từ điện thoại thông minh.
+  2. `📷 Chụp từ Camera`: Hỗ trợ chụp trực tiếp từ webcam/camera điện thoại qua `st.camera_input`.
+     - *Cơ chế Bật/Tắt & Giải phóng phần cứng:* Tích hợp công tắc `st.toggle("🔴 Kích hoạt Camera thiết bị")`. Khi tắt, widget bị unmount giúp trình duyệt giải phóng hoàn toàn luồng camera phần cứng.
+     - *Hướng dẫn truy cập thiết bị:* Chạy `http://localhost:8501` cho máy tính cá nhân. Với điện thoại di động qua Wi-Fi mạng LAN, cung cấp chỉ dẫn bảo mật HTTPS hoặc gợi ý dùng chức năng tải tệp ảnh để chụp từ app máy ảnh gốc của điện thoại.
   3. `🍃 Ảnh mẫu thuyết trình`: Cho phép nạp tức thì ảnh mẫu demo (Lá cà chua, Lá ngô, Lá táo) phục vụ thuyết trình nhanh trên máy chiếu.
 - **Thanh hướng dẫn chụp ảnh thực địa:** Tích hợp bộ 5 nguyên tắc vàng dạng `st.expander` thu gọn.
-- **Bộ chọn kiến trúc mô hình:** Lựa chọn nhanh giữa `CNN Baseline (Custom 3-Block)` và `MobileNetV2 (Transfer Learning)` kèm thanh trượt Top-K.
+- **Bộ chọn kiến trúc mô hình:** Lựa chọn nhanh giữa `CNN Baseline (Custom 3-Block)` và `MobileNetV2 (Transfer Learning)` kèm huy hiệu trạng thái sống (`🟢 Sẵn sàng` hoặc `🟡 Chờ weights`) và thanh trượt Top-K.
+- **Cam kết trung thực khoa học & Checkpoint chuẩn hóa:** Chỉ nạp checkpoint đã qua importer và xác minh SHA-256 checksum tại `artifacts/models/<model>/<model>.keras` với metadata 38 lớp hợp lệ. Tuyệt đối không tự động nạp checkpoint thô chưa qua kiểm duyệt; từ chối hiển thị nhãn giả hay độ tin cậy giả khi chưa sẵn sàng.
 - **Cơ chế Rerun Cache Control:** Chỉ gọi `adapter.predict()` khi người dùng nhấn nút phân tích. Khi Streamlit rerun do tương tác khác, kết quả trong `session_state` được giữ nguyên mà không gọi lại inference.
 - **Xử lý 5 trạng thái vận hành:** Loading, Model Unavailable, Input Invalid, Prediction Failed, Successful Prediction.
 
 ### 4.3. Màn hình 3: Dữ liệu tổng quan (`app/pages/dataset_overview.py`)
-- Nạp tự động tệp `dataset_summary.json` và `class_distribution.csv` từ thư mục `datasets/processed/eda/` hoặc `artifacts/metrics/`.
+- Nạp tự động tệp `dataset_summary.json` và `class_distribution.csv` từ thư mục `datasets/processed/eda/`, `dataset_kaggle/` hoặc `artifacts/metrics/`.
 - Cơ chế phòng thủ schema: Tự động chuyển đổi chuỗi số thành số nguyên, bỏ qua dòng CSV dị thường.
 - Hiển thị các chỉ số thống kê, biểu đồ phân bố mẫu (`st.bar_chart`) và danh mục các lớp bệnh kèm bộ lọc tìm kiếm trực tiếp.
 
 ### 4.4. Màn hình 4: So sánh mô hình (`app/pages/model_comparison.py`)
-- Nạp số liệu thực nghiệm từ `artifacts/metrics/{model_key}_metrics.json`.
-- Bảng đối chuẩn tiêu chí chi tiết kèm độ chênh lệch Delta giữa 2 mô hình (Accuracy, Precision, Recall, F1, Latency, Model Size).
-- Vùng hiển thị riêng biệt cho Ma trận nhầm lẫn (`confusion_matrix`) và Đường cong huấn luyện (`training_curves`).
+- Nạp số liệu thực nghiệm từ `artifacts/metrics/preliminary_model_comparison.csv`, `comparison.json`, hoặc các file run artifacts.
+- **Phân định rõ 3 trạng thái thực nghiệm:**
+  1. `NOT_RUN`: Khi chưa có dữ liệu huấn luyện, hiển thị chính xác chữ `NOT_RUN` cho toàn bộ 5 chỉ số: **Accuracy, Loss, Precision, Recall, F1-Score**.
+  2. `PRELIMINARY_VALIDATION_ONLY`: Đánh dấu rõ các chỉ số đo trên tập Validation (selection set) và cảnh báo chưa phải là kết quả kiểm định không thiên vị trên tập Test chính thức.
+  3. `OFFICIAL_TEST`: Đánh dấu kết quả kiểm định độc lập trên tập Test chuẩn mực.
+- **5 Thẻ chỉ số trọng yếu:** Accuracy, Loss, Macro Precision, Macro Recall, Macro F1-Score cho cả 2 mô hình.
+- **Bảng đối chuẩn tiêu chí chi tiết:** So sánh toàn diện trạng thái, 5 chỉ số, độ trễ (latency), dung lượng file `.keras`, phương pháp tiền xử lý và kiến trúc mạng.
+- **Khám phá biểu đồ thực nghiệm đa nguồn (Training Figures Discovery):** Quét tự động từ `artifacts/figures/`, `datasets/processed/eda/`, và cả các thư mục run thực tế `artifacts/runs/<run_id>/` (bao gồm thư mục con `figures/`). Tự động dán nhãn phân biệt minh bạch giữa biểu đồ Validation Sơ bộ (`[⚠️ Validation Sơ Bộ]`) và Test Chính thức (`[✅ Test Chính Thức]`). Có trạng thái chờ (empty state) chỉ dẫn đường dẫn file mong đợi khi chưa có biểu đồ.
 
 ### 4.5. Màn hình 5: Giải thích AI (`app/pages/ai_explanation.py`) — MỚI
 - **5 chuyên đề khoa học trực quan:**

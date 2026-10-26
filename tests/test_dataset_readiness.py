@@ -64,13 +64,25 @@ def test_valid_shared_manifest_and_contract_are_ready(tmp_path):
         writer.writeheader()
         writer.writerows(rows)
     validated = validate_manifest(manifest, root, verify_files=True)
-    write_dataset_contract(out, validated)
+    contract_path = write_dataset_contract(out, validated)
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    contract["release_status"] = "READY"  # explicit human-approval fixture
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
     result = validate_dataset(root, expected_classes=38, manifest_path=manifest,
                               contract_path=out / "dataset_contract.json", class_names_path=class_file, logger=None)
     assert result["status"] == "READY"
     assert result["manifest_hash"] == validated["manifest_hash"]
 
-    contract_path = out / "dataset_contract.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    contract.pop("release_status")
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    unapproved = validate_dataset(root, expected_classes=38, manifest_path=manifest,
+                                  contract_path=contract_path, class_names_path=class_file, logger=None)
+    assert unapproved["status"] == "NOT_READY"
+    assert any("DATASET_RELEASE_PENDING" in item for item in unapproved["errors"])
+    contract["release_status"] = "READY"
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
     audit_path = out / "quarantine_audit.json"
     audit_path.write_text('{"review":"pending"}', encoding="utf-8")
@@ -114,3 +126,38 @@ def test_rejects_class_names_order_that_differs_from_manifest(tmp_path):
                               contract_path=out / "dataset_contract.json", class_names_path=class_file, logger=None)
     assert result["status"] == "NOT_READY"
     assert any("shared_class_names.json" in error for error in result["errors"])
+
+
+def test_near_duplicate_audit_digest_is_enforced(tmp_path):
+    names = ["class_a"]
+    root = _tree(tmp_path, names)
+    out = tmp_path / "splits"
+    out.mkdir()
+    class_file = out / "class_names.json"
+    _write_mapping(class_file, names)
+    manifest = out / "manifest.csv"
+    rows = []
+    for sample, split in enumerate(("train", "validation", "test")):
+        image = root / "class_a" / f"sample_{sample}.png"
+        rows.append({"path": f"class_a/sample_{sample}.png", "label": "class_a", "class_index": 0,
+                     "split": split, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(),
+                     "group_id": f"g{sample}"})
+    with manifest.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=["path", "label", "class_index", "split", "sha256", "group_id"])
+        writer.writeheader(); writer.writerows(rows)
+    validation = validate_manifest(manifest, root)
+    contract_path = write_dataset_contract(out, validation)
+    audit_path = out / "near_duplicate_audit.json"
+    audit_path.write_text(json.dumps({"status": "reviewed"}), encoding="utf-8")
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    contract["release_status"] = "READY"
+    contract["near_duplicate_audit_sha256"] = hashlib.sha256(audit_path.read_bytes()).hexdigest()
+    contract_path.write_text(json.dumps(contract), encoding="utf-8")
+    accepted = validate_dataset(root, expected_classes=1, manifest_path=manifest,
+                                contract_path=contract_path, class_names_path=class_file, logger=None)
+    assert accepted["status"] == "READY"
+    audit_path.write_text(json.dumps({"status": "tampered"}), encoding="utf-8")
+    rejected = validate_dataset(root, expected_classes=1, manifest_path=manifest,
+                                contract_path=contract_path, class_names_path=class_file, logger=None)
+    assert rejected["status"] == "NOT_READY"
+    assert any("NEAR_DUPLICATE_AUDIT_HASH_MISMATCH" in error for error in rejected["errors"])
