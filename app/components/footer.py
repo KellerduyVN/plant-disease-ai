@@ -10,7 +10,7 @@ def render_footer() -> None:
     <div class="agri-footer">
         <div style="background-color: #FFFDE7; border: 1px solid #FFF59D; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; text-align: left;">
             <strong style="color: #F57F17; display: block; margin-bottom: 0.2rem;">
-                ⚠️ Tuyên bố miễn trừ trách nhiệm (Academic Disclaimer):
+                ⚠️ Tuyên bố miễn trừ trách nhiệm:
             </strong>
             <span style="color: #616161; font-size: 0.8rem; line-height: 1.4;">
                 Dự án được xây dựng phục vụ tiểu luận học phần <strong>{COURSE_NAME}</strong> do <strong>{TEAM_NAME}</strong> thực hiện.

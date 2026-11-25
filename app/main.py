@@ -1,7 +1,7 @@
 """Entrypoint for Plant Disease Detection AI Streamlit Application.
 
 Group 11: Xử lý ảnh và Thị giác máy tính
-Sprint 05: Frontend Hardening, Demo Readiness & Dual-Model Integration
+Sprint 05: Complete Frontend Redesign matching target AI Dashboard reference
 """
 
 import sys
@@ -21,9 +21,12 @@ from app.pages import (
     about,
     ai_explanation,
     dataset_overview,
+    dataset_review,
     detection,
     home,
+    model_analysis,
     model_comparison,
+    system_info,
 )
 
 
@@ -69,7 +72,7 @@ def apply_presentation_mode_css() -> None:
 def init_session_state() -> None:
     """Initialize necessary Streamlit session state variables."""
     if "selected_page" not in st.session_state:
-        st.session_state["selected_page"] = "home"
+        st.session_state["selected_page"] = "detection"
     if "presentation_mode" not in st.session_state:
         st.session_state["presentation_mode"] = False
     if "active_image" not in st.session_state:
@@ -94,10 +97,7 @@ def main() -> None:
     # 3. Initialize Session State
     init_session_state()
 
-    # 4. Render Top Header
-    render_header()
-
-    # 5. Render Sidebar & Handle Page Selection
+    # 4. Render Sidebar & Handle Page Selection
     chosen_page = render_sidebar(st.session_state["selected_page"])
     if chosen_page != st.session_state["selected_page"]:
         st.session_state["selected_page"] = chosen_page
@@ -105,27 +105,31 @@ def main() -> None:
 
     current_page = st.session_state["selected_page"]
 
-    # 6. Route to Selected Page
+    # 5. Route to Selected Page
     try:
-        if current_page == "home":
-            home.render()
-        elif current_page == "detection":
+        if current_page in ["detection", "home"]:
+            _, _, analyze_clicked = render_header()
+            st.session_state["run_inference_requested"] = analyze_clicked
             detection.render()
-        elif current_page == "dataset":
-            dataset_overview.render()
+        elif current_page in ["model_analysis", "ai_explanation"]:
+            model_analysis.render()
         elif current_page == "comparison":
             model_comparison.render()
-        elif current_page == "ai_explanation":
-            ai_explanation.render()
-        elif current_page == "about":
-            about.render()
+        elif current_page == "dataset":
+            dataset_overview.render()
+        elif current_page == "dataset_review":
+            dataset_review.render()
+        elif current_page in ["system_info", "about"]:
+            system_info.render()
         else:
-            home.render()
+            _, _, analyze_clicked = render_header()
+            st.session_state["run_inference_requested"] = analyze_clicked
+            detection.render()
     except Exception as exc:
         st.error(f"❌ Đã xảy ra lỗi khi hiển thị giao diện: {str(exc)}")
         st.caption("Chi tiết lỗi đã được ghi nhận. Vui lòng làm mới trang hoặc liên hệ nhóm phát triển.")
 
-    # 7. Render Footer
+    # 6. Render Footer
     render_footer()
 
 

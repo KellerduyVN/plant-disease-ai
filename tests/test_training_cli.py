@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import unittest
 import tempfile
@@ -12,6 +13,117 @@ from src.training import train
 
 
 class TrainingCliTests(unittest.TestCase):
+    def test_resume_is_disabled_until_exact_state_is_supported(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            result = train.main(["--model", "cnn", "--resume", "best_model.keras"])
+        self.assertEqual(result, 2)
+        self.assertIn("EXACT_RESUME_UNAVAILABLE", errors.getvalue())
+
+    def _write_resume_fixture(self, root):
+        checkpoint = root / "mobilenetv2.keras"
+        checkpoint.write_bytes(b"checkpoint bytes")
+        validation = {
+            "class_names": ["Apple___healthy", "Apple___scab"],
+            "class_to_index": {"Apple___healthy": 0, "Apple___scab": 1},
+            "dataset_fingerprint": "f" * 64,
+            "manifest_hash": "a" * 64,
+        }
+        config = {"preprocessing": "mobilenetv2", "input_shape": [224, 224, 3]}
+        metadata = {
+            "model_name": "mobilenetv2",
+            "class_names": validation["class_names"],
+            "class_to_index": validation["class_to_index"],
+            "preprocessing": config["preprocessing"],
+            "input_shape": config["input_shape"],
+            "dataset_fingerprint": validation["dataset_fingerprint"],
+            "manifest_hash": validation["manifest_hash"],
+            "run_id": "source-run",
+            "release_status": "REVIEW_REQUIRED",
+            "inference_eligible": False,
+            "experiment_mode": "preliminary_experiment",
+        }
+        (root / "class_names.json").write_text(json.dumps(metadata), encoding="utf-8")
+        (root / "SHA256SUMS.txt").write_text(
+            f"{train._sha256_file(checkpoint)}  {checkpoint.name}\n", encoding="utf-8")
+        return checkpoint, config, validation, metadata
+
+    def test_resume_accepts_matching_preliminary_checkpoint_and_records_finetune_requirement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint, config, validation, _ = self._write_resume_fixture(Path(tmp))
+
+            result = train._validate_resume_checkpoint(
+                checkpoint, "mobilenetv2", config, validation)
+
+            self.assertEqual(result["source_run_id"], "source-run")
+            self.assertTrue(result["resume_requires_finetune"])
+            self.assertEqual(result["checkpoint_sha256"], train._sha256_file(checkpoint))
+
+    def test_resume_rejects_manifest_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint, config, validation, metadata = self._write_resume_fixture(Path(tmp))
+            metadata["manifest_hash"] = "b" * 64
+            (checkpoint.parent / "class_names.json").write_text(
+                json.dumps(metadata), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "RESUME_COMPATIBILITY_MISMATCH: manifest_hash"):
+                train._validate_resume_checkpoint(checkpoint, "mobilenetv2", config, validation)
+
+    def test_resume_rejects_checkpoint_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint, config, validation, _ = self._write_resume_fixture(Path(tmp))
+            (checkpoint.parent / "SHA256SUMS.txt").write_text(
+                f"{'0' * 64}  {checkpoint.name}\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "RESUME_CHECKSUM_MISMATCH"):
+                train._validate_resume_checkpoint(checkpoint, "mobilenetv2", config, validation)
+
+    def test_training_resize_shape_drops_channel_dimension(self):
+        self.assertEqual(train._resize_dimensions([224, 224, 3]), (224, 224))
+
+    def test_preliminary_training_verifies_only_train_and_validation_rows(self):
+        rows = [
+            {"split": "train", "path": "train.png"},
+            {"split": "validation", "path": "validation.png"},
+            {"split": "test", "path": "test.png"},
+        ]
+        selected = train._preliminary_training_rows(rows)
+        self.assertEqual([row["split"] for row in selected], ["train", "validation"])
+
+    def test_preliminary_smoke_hashes_only_its_train_and_validation_batches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = []
+            for split in ("train", "validation", "test"):
+                for index in range(2):
+                    path = root / f"{split}-{index}.bin"
+                    content = f"{split}-{index}".encode()
+                    path.write_bytes(content)
+                    rows.append({
+                        "split": split,
+                        "path": path.name,
+                        "resolved_path": path,
+                        "sha256": hashlib.sha256(content).hexdigest(),
+                    })
+
+            selected = train._verified_smoke_rows(rows, batch_size=1)
+
+            self.assertEqual([row["split"] for row in selected], ["train", "validation"])
+            self.assertEqual(len(selected), 2)
+
+    def test_preliminary_smoke_rejects_changed_selected_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "train.bin"
+            path.write_bytes(b"changed")
+            rows = [
+                {"split": "train", "path": "train.bin", "resolved_path": path,
+                 "sha256": "0" * 64},
+                {"split": "validation", "path": "validation.bin", "resolved_path": path,
+                 "sha256": train._sha256_file(path)},
+            ]
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                train._verified_smoke_rows(rows, batch_size=1)
+
     def test_dataset_factory_keeps_train_validation_and_test_rows_separate(self):
         import numpy as np
 

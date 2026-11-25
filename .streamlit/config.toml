@@ -1,0 +1,10 @@
+[client]
+showSidebarNavigation = false
+
+[theme]
+primaryColor = "#23864E"
+backgroundColor = "#F4F7F5"
+secondaryBackgroundColor = "#E8F0EB"
+textColor = "#1E293B"
+font = "sans serif"
+

@@ -74,3 +74,11 @@ Thumbs.db
 
 # Internal agent reports — local only
 /reports/
+
+# Visual QA screenshots, local backups, and SQLite review databases
+artifacts/visual_qa/
+artifacts/backups/
+artifacts/qa/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal

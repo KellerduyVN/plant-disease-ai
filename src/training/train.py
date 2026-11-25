@@ -48,9 +48,10 @@ def load_config(model_name, config_path=None):
     return config, path.resolve()
 
 
-def _read_verified_manifest(manifest_path, dataset_root, *, allow_review_required=False):
+def _read_verified_manifest(manifest_path, dataset_root, *, allow_review_required=False,
+                            verify_hashes=True):
     validation = validate_manifest(manifest_path, dataset_root, verify_files=True,
-                                    verify_hashes=True, logger=print)
+                                    verify_hashes=verify_hashes, logger=print)
     contract_path = Path(manifest_path).parent / "dataset_contract.json"
     if not contract_path.is_file():
         raise FileNotFoundError(f"Shared dataset contract is missing beside manifest: {contract_path}")
@@ -198,7 +199,7 @@ def _datasets(tf, rows, class_count, config, seed, batch_size, *, include_test=T
             content = tf.io.read_file(path)
             image = tf.io.decode_image(content, channels=3, expand_animations=False)
             image.set_shape([None, None, 3])
-            image = tf.image.resize(image, config["input_shape"], antialias=True)
+            image = tf.image.resize(image, _resize_dimensions(config["input_shape"]), antialias=True)
             image = tf.cast(image, tf.float32)
             if preprocessing == "cnn_0_1":
                 image = image / 255.0
@@ -219,6 +220,11 @@ def _datasets(tf, rows, class_count, config, seed, batch_size, *, include_test=T
 
     train_ds, validation_ds = make("train", True), make("validation", False)
     return train_ds, validation_ds, make("test", False) if include_test else None
+
+
+def _resize_dimensions(input_shape):
+    """Return TensorFlow's expected [height, width], excluding channels."""
+    return tuple(input_shape[:2])
 
 
 def _set_device(tf, requested):
@@ -292,7 +298,110 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
+def _validate_resume_checkpoint(checkpoint_path, model_name, config, validation):
+    """Legacy identity checks only; these do not establish exact resume safety.
+
+    The public training entry point rejects resume before reaching this helper.
+    A checksummed legacy model does not prove epoch, callback or RNG state.
+    """
+    checkpoint = Path(checkpoint_path).resolve()
+    if not checkpoint.is_file() or checkpoint.suffix != ".keras":
+        raise ValueError("--resume must point to an existing .keras checkpoint")
+
+    metadata_path = checkpoint.parent / "class_names.json"
+    if not metadata_path.is_file():
+        raise ValueError("RESUME_METADATA_MISSING: class_names.json must accompany the checkpoint")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("RESUME_METADATA_INVALID: class_names.json is unreadable") from exc
+    if not isinstance(metadata, dict):
+        raise ValueError("RESUME_METADATA_INVALID: expected a JSON object")
+
+    expected = {
+        "model_name": model_name,
+        "class_names": validation["class_names"],
+        "class_to_index": validation["class_to_index"],
+        "preprocessing": config["preprocessing"],
+        "input_shape": list(config["input_shape"]),
+        "dataset_fingerprint": validation["dataset_fingerprint"],
+        "manifest_hash": validation["manifest_hash"],
+    }
+    for field, value in expected.items():
+        actual = metadata.get(field)
+        if field == "input_shape" and actual is not None:
+            actual = list(actual)
+        if actual != value:
+            raise ValueError(f"RESUME_COMPATIBILITY_MISMATCH: {field}")
+    if not isinstance(metadata.get("run_id"), str) or not metadata["run_id"]:
+        raise ValueError("RESUME_METADATA_INVALID: run_id is required")
+    if "release_status" not in metadata or "inference_eligible" not in metadata:
+        raise ValueError("RESUME_METADATA_INVALID: release fields are required")
+
+    sums_path = checkpoint.parent / "SHA256SUMS.txt"
+    if not sums_path.is_file():
+        raise ValueError("RESUME_CHECKSUM_MISSING: SHA256SUMS.txt must accompany the checkpoint")
+    expected_sha256 = None
+    for line in sums_path.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[-1].lstrip("*") == checkpoint.name:
+            expected_sha256 = parts[0]
+            break
+    actual_sha256 = _sha256_file(checkpoint)
+    if expected_sha256 is None or expected_sha256 != actual_sha256:
+        raise ValueError("RESUME_CHECKSUM_MISMATCH: checkpoint is not covered by a matching SHA-256 entry")
+
+    try:
+        display_path = checkpoint.relative_to(ROOT).as_posix()
+    except ValueError:
+        display_path = checkpoint.name
+    return {
+        "path": display_path,
+        "checkpoint_sha256": actual_sha256,
+        "source_run_id": metadata["run_id"],
+        "source_release_status": metadata["release_status"],
+        "source_inference_eligible": metadata["inference_eligible"],
+        "source_experiment_mode": metadata.get("experiment_mode"),
+        "resume_requires_finetune": (
+            model_name == "mobilenetv2"
+            and metadata.get("experiment_mode") == "preliminary_experiment"
+        ),
+    }
+
+
+def _verify_manifest_rows(rows, *, scope):
+    for index, row in enumerate(rows, start=1):
+        actual = _sha256_file(row["resolved_path"])
+        if actual != row["sha256"]:
+            raise ValueError(f"{scope} image SHA-256 mismatch: {row['path']}")
+        if index % 1000 == 0:
+            print(f"{scope} SHA-256 verification: {index}/{len(rows)} images", flush=True)
+    print(f"{scope} SHA-256 verified: {len(rows)} images.", flush=True)
+
+
+def _preliminary_training_rows(rows):
+    """Return only image content that preliminary training will consume."""
+    return [row for row in rows if row["split"] in {"train", "validation"}]
+
+
+def _verified_smoke_rows(rows, batch_size):
+    """Select and content-verify the exact rows consumed by one smoke batch per split."""
+    train_rows = sorted((row for row in rows if row["split"] == "train"),
+                        key=lambda row: row["path"])[:batch_size]
+    validation_rows = sorted((row for row in rows if row["split"] == "validation"),
+                             key=lambda row: row["path"])[:batch_size]
+    if len(train_rows) != batch_size or len(validation_rows) != batch_size:
+        raise ValueError("Preliminary smoke requires one full train and validation batch.")
+    selected = train_rows + validation_rows
+    _verify_manifest_rows(selected, scope="Preliminary smoke")
+    print(f"Preliminary smoke batch scope: {batch_size} train + {batch_size} validation.",
+          flush=True)
+    return selected
+
+
 def run_training(args):
+    if args.resume:
+        raise ValueError("EXACT_RESUME_UNAVAILABLE: checkpoint, optimizer, epoch and callback state cannot yet be restored exactly; use a separately tracked warm-start experiment only after implementation and verification.")
     model_name = args.model
     config, config_path = load_config(model_name, args.config)
     dataset_root = Path(args.dataset_root or config.get("dataset_root") or os.environ.get("PLANTVILLAGE_ROOT", "datasets/raw"))
@@ -319,8 +428,10 @@ def run_training(args):
         raise ValueError("--preliminary-experiment requires a complete cache-recomputed --uncertain-audit.")
     if args.preliminary_experiment and args.resume:
         raise ValueError("Preliminary experiments must start fresh; --resume is not supported in this mode.")
-    validation = _read_verified_manifest(manifest_path, dataset_root,
-                                          allow_review_required=args.preliminary_experiment)
+    validation = _read_verified_manifest(
+        manifest_path, dataset_root,
+        allow_review_required=args.preliminary_experiment,
+        verify_hashes=not args.preliminary_experiment)
     preliminary_info = None
     if args.preliminary_experiment:
         contract_path = Path(manifest_path).parent / "dataset_contract.json"
@@ -329,6 +440,10 @@ def run_training(args):
             validation, contract_path, dataset_root, args.uncertain_audit)
         print("PRELIMINARY EXPERIMENT: canonical release gate remains REVIEW_REQUIRED.")
         print("Excluded uncertain endpoints:", json.dumps(preliminary_info, ensure_ascii=False))
+        if not args.preliminary_smoke:
+            used_rows = _preliminary_training_rows(validation["rows"])
+            _verify_manifest_rows(used_rows, scope="Preliminary train/validation")
+    resume_info = _validate_resume_checkpoint(args.resume, model_name, config, validation) if args.resume else None
     try:
         import tensorflow as tf
     except ImportError as exc:
@@ -342,6 +457,9 @@ def run_training(args):
     epochs = 1 if args.preliminary_smoke else int(args.epochs or training["epochs"])
     if batch_size < 1 or epochs < 1:
         raise ValueError("epochs and batch size must be positive")
+    if args.preliminary_smoke:
+        validation = dict(validation)
+        validation["rows"] = _verified_smoke_rows(validation["rows"], batch_size)
     weights = config.get("weights")
     if (model_name == "mobilenetv2" and not args.resume and weights == "imagenet"
             and not _cached_mobilenet_weights() and not args.allow_weight_download):
@@ -391,6 +509,8 @@ def run_training(args):
         model_name=model_name, run_id=run_id, config=config, config_path=config_path,
         seed=seed, batch_size=batch_size, epochs=epochs, device=device,
         gpu_details=gpu_details, tensorflow_version=tf.__version__, validation=validation)
+    if resume_info:
+        run_config["resumed_from"] = resume_info
     run_config["status"] = "RUNNING"
     if args.preliminary_experiment:
         run_config["experiment_mode"] = "preliminary_experiment"
@@ -419,7 +539,8 @@ def run_training(args):
                   callbacks=callbacks, verbose=1, **fit_options)
         fit_completed_at = time.perf_counter()
         if (not args.preliminary_experiment and model_name == "mobilenetv2"
-                and int(training.get("fine_tune_epochs", 0)) > 0 and not args.resume):
+                and int(training.get("fine_tune_epochs", 0)) > 0
+                and (not args.resume or resume_info["resume_requires_finetune"])):
             backbone = model.get_layer("mobilenetv2_1.00_224")
             backbone.trainable = True
             trainable_tail = int(training.get("fine_tune_layers", 30))
@@ -499,6 +620,8 @@ def run_training(args):
         "release_status": "REVIEW_REQUIRED" if args.preliminary_experiment else validation["release_status"],
         "inference_eligible": not args.preliminary_experiment,
     }
+    if resume_info:
+        metadata["resumed_from"] = resume_info
     if args.preliminary_experiment:
         metadata["experiment_mode"] = "preliminary_experiment"
     (run_dir / "class_names.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -612,7 +735,7 @@ def main(argv=None):
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--device", choices=("auto", "cpu", "gpu"), default="auto")
-    parser.add_argument("--resume")
+    parser.add_argument("--resume", help="Continue from a checksummed checkpoint matching the approved manifest and model metadata")
     parser.add_argument("--allow-weight-download", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--smoke-test", action="store_true")

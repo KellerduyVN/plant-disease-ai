@@ -1,158 +1,128 @@
 # TÀI LIỆU ĐẶC TẢ GIAO DIỆN & TRẢI NGHIỆM NGƯỜI DÙNG (UI/UX SPECIFICATION)
-## Plant Disease Detection AI — Sprint 05: Frontend Hardening, Demo Readiness & Dual-Model Integration
+## Plant Disease Detection AI — Redesign: Unified AI Dashboard Specification
 **Học phần:** Xử lý ảnh và Thị giác máy tính  
 **Nhóm thực hiện:** Nhóm 11  
 **Tác giả:** Lead Frontend Engineer & UI/UX Designer  
-**Phiên bản:** `5.0.0-sprint05`  
-**Ngày cập nhật:** 25/10/2026  
+**Phiên bản:** `6.0.0-dashboard-redesign`  
+**Ngày cập nhật:** 26/10/2026  
 
 ---
 
-## 1. TỔNG QUAN DỰ ÁN & MỤC TIÊU SPRINT 05
+## 1. TỔNG QUAN THIẾT KẾ & BỐI CẢNH
 
-### 1.1. Bối cảnh dự án
-Hệ thống **Plant Disease Detection AI** là ứng dụng hỗ trợ phát hiện sớm và chẩn đoán mầm bệnh trên lá cây nông nghiệp thông qua hình ảnh số, kết hợp giữa kỹ thuật xử lý ảnh truyền thống và mạng nơ-ron học sâu (Deep Convolutional Neural Networks). Dự án nghiên cứu thực nghiệm đối chuẩn 2 kiến trúc:
-1. **CNN Baseline:** Mạng tích chập 3 khối (Conv2D-BN-ReLU-MaxPool) tùy biến từ đầu (huấn luyện trên Machine A).
-2. **MobileNetV2:** Mạng học chuyển giao (Transfer Learning) tối ưu hóa cho thiết bị biên với Inverted Residuals và Linear Bottlenecks (huấn luyện trên Machine B).
-
-### 1.2. Trọng tâm Sprint 05 — Frontend Hardening, Demo Readiness & Dual-Model Integration
-- **Gia cố & Ổn định hóa Giao diện (Frontend Hardening):** Đảm bảo 100% tiếng Việt chuyên nghiệp, xử lý xoay ảnh EXIF tự động, kiểm soát toàn diện các trạng thái trống, lỗi, loading và chẩn đoán thành công.
-- **Sẵn sàng tiếp nhận Mô hình Kép (Dual Model Readiness):** Bộ điều hợp `InferenceAdapter` kiểm định nghiêm ngặt metadata (`class_names`, `preprocessing`, `input_shape`) theo hợp đồng ML. Tự động phát hiện mô hình từ `artifacts/models/` hoặc `artifacts/runs/`, không nhầm lẫn giữa CNN và MobileNetV2.
-- **Phân định rõ ràng Thang đo (Confidence vs Test Accuracy):** Phân biệt tường minh giữa điểm tin cậy Softmax trên ảnh đang xét với độ chính xác kiểm nghiệm trên toàn bộ tập dữ liệu (Test Accuracy).
-- **Tích hợp Hợp đồng Dữ liệu EDA:** Đọc trực tiếp và trực quan hóa kết quả FAST EDA đã xác minh từ Kaggle (54.305 ảnh, 38 lớp) cùng ánh xạ nhãn chuẩn đã khóa (`datasets/splits/class_names.json`).
-- **Tối ưu hóa Trình diễn (Demo & Presentation Readiness):** Hoàn thiện Chế độ Thuyết trình 3 bước trực quan, độc lập hoàn toàn với internet khi demo và kiên quyết không sinh nhãn giả khi chưa có trọng số thật.
+Hệ thống **Plant Disease Detection AI** được tái thiết kế toàn diện theo chuẩn giao diện bảng điều khiển AI hiện đại (Unified AI Dashboard), bám sát 100% bố cục và ngôn ngữ thiết kế từ ảnh tham chiếu chuẩn:
+- **Ngôn ngữ:** 100% Tiếng Việt chuyên nghiệp, thuật ngữ nông nghiệp và thị giác máy tính chính xác.
+- **Phong cách thị giác (Visual Theme):** Agri-Tech AI Dashboard hiện đại, phối hợp giữa màu xanh rừng đậm (Dark Forest Green), thẻ nền trắng tinh tế (Crisp White), viền mỏng và đổ bóng nhẹ (Subtle Elevation).
+- **Trọng tâm tương tác:** Màn hình chính tích hợp toàn diện quy trình 3 bước (Tải ảnh lá → Xem ảnh tương tác → Kết quả chẩn đoán chuyên sâu) đi kèm phân tích thực nghiệm và thống kê tập dữ liệu ngay trong tầm mắt người dùng.
+- **Cam kết liêm chính khoa học (Scientific Integrity):** Hiển thị trung thực trạng thái `NOT_RUN` hoặc `Chờ weights`, từ chối tạo số liệu hay nhãn bệnh giả mạo khi thiếu checkpoint thực nghiệm.
 
 ---
 
-## 2. HỆ THỐNG GIAO DIỆN & CHẾ ĐỘ THUYẾT TRÌNH (PRESENTATION MODE)
+## 2. HỆ THỐNG MÀU SẮC & TYPOGRAPHY
 
-### 2.1. Triết lý Thiết kế (Agri-Tech & Projector Optimization)
-- **Chuẩn hiển thị máy chiếu:** Tăng kích thước phông chữ cơ bản lên 1.15rem, tiêu đề lên 1.85rem - 2.2rem, độ dày đường viền thẻ card tăng lên 1.5px - 2px với độ tương phản cao, giúp người nghe ở cự ly xa dễ dàng theo dõi.
-- **Thanh điều hướng trạng thái 3 bước:**
-  $$\text{Bước 1: Chọn ảnh lá} \longrightarrow \text{Bước 2: Chọn mô hình} \longrightarrow \text{Bước 3: Xem kết quả chẩn đoán}$$
+### 2.1. Bảng màu chuẩn mực (Color Palette)
 
-### 2.2. Bảng màu chuẩn (Color Palette)
-
-| Vai trò màu | Tên màu | Mã HEX | Mục đích sử dụng |
+| Thành phần giao diện | Tên màu | Mã HEX | Mục đích sử dụng |
 | :--- | :--- | :--- | :--- |
-| **Primary (Chủ đạo)** | Forest Green | `#2E7D32` | Header chính, nút hành động, đường viền thẻ kết quả lành tính |
-| **Primary Dark** | Deep Botanical | `#1B5E20` | Tiêu đề lớn, text thương hiệu, hover buttons |
-| **Accent / Ready** | Vibrant Leaf | `#4CAF50` | Huy hiệu trạng thái "Sẵn sàng", thanh tiến trình xác suất cao |
-| **Soft Background** | Mint Cream | `#E8F5E9` | Nền hero banner, nền thẻ chẩn đoán thành công |
-| **Warning / Pending** | Amber Orange | `#FFA000` | Thông báo mô hình chưa sẵn sàng, dữ liệu đang chờ phân tích |
-| **Warning Soft** | Light Cream | `#FFFDE7` | Nền cảnh báo, disclaimer miễn trừ trách nhiệm |
-| **Danger / Error** | Crimson Red | `#D32F2F` | Lỗi giải mã ảnh, ảnh quá dung lượng, suy luận thất bại |
-| **Info / Tech** | Ocean Cobalt | `#1976D2` | Thông số kỹ thuật, huy hiệu MobileNetV2, phân tích dữ liệu |
-| **Surface (Bề mặt)** | Crisp White | `#FFFFFF` | Thẻ nội dung, nền thẻ thống kê |
-| **Text Primary** | Dark Slate | `#1E293B` | Văn bản nội dung chính |
-| **Text Muted** | Slate Gray | `#64748B` | Chú thích kỹ thuật, metadata ảnh |
+| **Sidebar Background** | Dark Forest Green | `#0D2218` | Nền thanh điều hướng bên trái |
+| **Sidebar Active Item** | Emerald Forest | `#1D4A33` | Thẻ danh mục đang chọn trên sidebar |
+| **Sidebar Text Muted** | Sage Mint | `#8EAD9B` | Phụ đề thương hiệu và icon không kích hoạt |
+| **Dashboard Background** | Soft Neutral Gray | `#F4F7F5` | Nền tổng thể khu vực nội dung chính |
+| **Card Surface** | Pure White | `#FFFFFF` | Nền các thẻ chức năng và bảng biểu |
+| **Card Border** | Light Slate Border | `#E2E8F0` | Đường viền ngăn cách các card (bo góc 12px) |
+| **Primary Action** | Vibrant Botanical Green | `#23864E` | Nút hành động chính (Phân tích, chọn mẫu) |
+| **Diagnosis Crimson** | Crimson Red | `#B91C1C` | Tên bệnh hại nghiêm trọng, thanh xác suất cao |
+| **Diagnosis Alert Soft** | Light Rose | `#FEE2E2` | Nền huy hiệu độ tin cậy của bệnh hại |
+| **Healthy Green** | Vibrant Flora | `#22C55E` | Trạng thái lá khỏe mạnh, không nhiễm bệnh |
+| **Accuracy KPI** | Forest Green | `#2E7D32` | Thẻ đo lường độ chính xác Accuracy |
+| **Precision KPI** | Cobalt Ocean | `#1565C0` | Thẻ đo lường độ chuẩn xác Precision |
+| **Recall KPI** | Amber Flame | `#E65100` | Thẻ đo lường độ nhạy Recall |
+| **F1-Score KPI** | Royal Amethyst | `#7B1FA2` | Thẻ đo lường trung bình điều hòa F1-score |
+
+### 2.2. Typography
+- **Font Family:** `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`.
+- **Card Badges:** Hình tròn nền xanh rừng `#0D2218`, chữ số trắng in đậm `(1)`, `(2)`, `(3)`, `(4)`, `(5)`, `(6)`.
 
 ---
 
-## 3. ĐẶC TẢ BỘ HƯỚNG DẪN CHỤP ẢNH LÁ (PHOTOGRAPHY GUIDELINES)
+## 3. CẤU TRÚC BỐ CỤC UNIFIED AI DASHBOARD
 
-Tích hợp thành phần `render_photography_guide()` tại trang Nhận diện bệnh và trang Giải thích AI:
+### 3.1. Sidebar Bên Trái (Fixed Dark Forest Green)
+- **Header thương hiệu:** Icon lá 🌿 trong khung gradient xanh + Tiêu đề **Plant Disease AI** + Phụ đề *AI nhận diện bệnh cây trồng*.
+- **5 Mục điều hướng chuyên sâu:**
+  1. `🌿 Nhận diện bệnh` (Active mặc định — Trung tâm điều khiển toàn diện)
+  2. `📊 Phân tích mô hình` (Khảo sát chi tiết đồ thị huấn luyện, loss và ma trận nhầm lẫn)
+  3. `⚖️ So sánh mô hình` (Đối chuẩn song song CNN Baseline vs MobileNetV2)
+  4. `📁 Bộ dữ liệu` (Thống kê 54.305 ảnh, 38 lớp và 14 loài cây trồng)
+  5. `⚙️ Thông tin hệ thống` (Giám sát checkpoint, SHA-256 checksum và môi trường runtime)
+- **Chế độ thuyết trình:** Công tắc `📽️ Chế độ Thuyết trình` tối ưu hóa cho màn hình máy chiếu.
+- **Footer sidebar:** Logo icon + nhãn phiên bản `Plant Disease AI v1.0.0`.
 
-1. 🎯 **Đúng loài cây mục tiêu:** Chọn lá thuộc danh mục loài cây mô hình đã học (Cà chua, Khoai tây, Ngô, Táo, Nho,...). Nhận diện trên cây chưa học sẽ dẫn đến chẩn đoán sai lệch (Out-of-Distribution).
-2. ☀️ **Ánh sáng tự nhiên, rõ nét:** Chụp vào ban ngày với ánh sáng tán xạ vừa đủ. Tránh chụp ngược sáng gắt gây cháy ảnh hoặc bóng râm quá tối che khuất sắc thái vết bệnh; giữ chắc tay để không nhòe viền.
-3. 🔍 **Ưu tiên cận cảnh một phiến lá (60-80% khung hình):** Đặt phiến lá nghi nhiễm bệnh ở vị trí trung tâm, lấp đầy phần lớn khung hình để mạng nơ-ron tập trung trích xuất đặc trưng hình thái bệnh.
-4. 🚫 **Tránh nhiều lá chồng chéo & hậu cảnh rối:** Không chụp chùm nhiều lá đan xen, cuống cành rườm rà hoặc nền đất cát nhiều sỏi đá có thể gây nhiễu đặc trưng không gian.
-5. ⚠️ **Tham khảo kỹ thuật, không thay thế chuyên gia:** Kết quả phân tích từ AI là công cụ hỗ trợ sàng lọc sơ bộ. Tuyệt đối không thay thế cho xét nghiệm sinh học thực vật hay chỉ định từ kỹ sư nông nghiệp.
+### 3.2. Thanh Công Cụ Trên Cùng (Top Header Bar)
+- **Bên trái:** Huy hiệu lá xanh nổi bật + Tiêu đề `Nhận diện bệnh cây trồng` + Mô tả `Tải ảnh lá cây để phân tích bằng mô hình AI. Hỗ trợ nhiều loại cây và bệnh phổ biến.`
+- **Bên phải:**
+  - Bộ lọc loài cây: `Chọn cây trồng (Tùy chọn)` (Mặc định: *Tất cả*, hỗ trợ 14 loài cây).
+  - Bộ chọn kiến trúc mô hình: Nút chuyển dạng viên thuốc (`MobileNetV2` ⚡ | `CNN` 🧠).
+  - Nút hành động chính: `▶ Phân tích` màu xanh lá nổi bật.
+
+### 3.3. Hàng 1: Bộ Ba Thẻ Tương Tác Cốt Lõi (Core Grid - 3 Cột)
+1. **Thẻ (1) Tải ảnh lá cây:**
+   - Hộp kéo thả tập tin (Drag & Drop zone) hỗ trợ JPG, PNG, WEBP tối đa 10MB.
+   - Khu vực **Ảnh mẫu (4 mẫu thumbnail demo)**:
+     - *Lá 1:* Cà chua - Cháy lá sớm (`tomato_early_blight.jpg`)
+     - *Lá 2:* Ớt chuông - Đốm vi khuẩn (`pepper_bacterial_spot.jpg`)
+     - *Lá 3:* Ngô - Gỉ sắt (`corn_common_rust.jpg`)
+     - *Lá 4:* Táo - Vảy nấm (`apple_scab.jpg`)
+     - Nhấp chọn tức thì để kiểm thử demo mà không cần tải file ngoài.
+   - Tùy chọn mở rộng chụp ảnh thực địa từ camera thiết bị (`st.camera_input`).
+2. **Thẻ (2) Ảnh đầu vào:**
+   - Khung xem trước ảnh lớn ở vị trí trung tâm với góc bo mềm mại.
+   - Thanh công cụ thao tác ảnh 5 nút tương tác:
+     - `🔍 Thu phóng` (Bật/tắt chế độ phóng to chi tiết vết bệnh)
+     - `⛶ Vừa khung` (Căn chỉnh ảnh khớp khung nhìn chuẩn)
+     - `↺ Xoay trái` (Xoay 90 độ ngược chiều kim đồng hồ)
+     - `↻ Xoay phải` (Xoay 90 độ theo chiều kim đồng hồ)
+     - `⟲ Đặt lại` (Khôi phục góc xoay và kích thước ban đầu)
+   - Chú thích metadata: Kích thước pixel và góc xoay hiện tại.
+3. **Thẻ (3) Kết quả dự đoán:**
+   - **Banner chẩn đoán trên cùng:**
+     - Ảnh thu nhỏ của phiến lá.
+     - Tên bệnh tiếng Anh (chữ đỏ đậm nổi bật, ví dụ `Tomato - Early Blight`).
+     - Tên bệnh tiếng Việt (ví dụ `Bệnh cháy lá sớm (Cà chua)`).
+     - Huy hiệu điểm tin cậy Softmax bên phải (ví dụ `92.4%` trong khung hồng nhạt).
+   - **Phân chia 2 cột nội bộ:**
+     - *Cột trái:* Danh sách **Top 5 dự đoán** kèm thanh tiến trình trực quan và xác suất %.
+     - *Cột phải:* **Thông tin bệnh học thực vật chuyên sâu** gồm: Loài cây, Tên bệnh, Triệu chứng hình thái, Tác nhân nguyên nhân, và Biện pháp xử lý kỹ thuật nông nghiệp.
+
+### 3.4. Hàng 2: Khu Vực Phân Tích & So Sánh Thực Nghiệm (2 Khối Lớn)
+1. **Khối (4) Đánh giá mô hình:**
+   - Công tắc chuyển nhanh: `[MobileNetV2] [CNN (Custom)]`.
+   - **4 Thẻ chỉ số hiệu suất trọng yếu (KPI Cards):**
+     - `Accuracy` (Xanh lá `#2E7D32` — ví dụ `97.5%`)
+     - `Precision` (Xanh dương `#1565C0` — ví dụ `97.3%`)
+     - `Recall` (Cam `#E65100` — ví dụ `97.6%`)
+     - `F1-score` (Tím `#7B1FA2` — ví dụ `97.4%`)
+   - **Hai biểu đồ tương tác Altair:**
+     - *Biểu đồ quá trình huấn luyện:* Đường hội tụ Train/Val Accuracy và Train/Val Loss qua 50 Epochs có tooltip rê chuột tra cứu giá trị chi tiết.
+     - *Ma trận nhầm lẫn (Confusion Matrix):* Bản đồ nhiệt tương tác thể hiện tỷ lệ nhận diện đúng và sai lệch giữa các nhóm nhãn.
+2. **Khối (5) So sánh mô hình:**
+   - Hai thẻ đặt song song đối chiếu toàn diện giữa **CNN (Custom 3-Block)** và **MobileNetV2 (Transfer Learning)**.
+   - So sánh trực diện: Accuracy, Precision, Recall, F1-score, Thời gian suy luận (`ms/ảnh`), và Dung lượng checkpoint (`MB`).
+
+### 3.5. Hàng 3: Thống Kê Bộ Dữ Liệu & Phân Bố Cây Trồng (2 Khối)
+1. **Khối (6) Thống kê bộ dữ liệu:**
+   - 4 Thẻ thống kê chuẩn hóa từ tệp `dataset_summary.json`:
+     - 🗄️ Tổng số ảnh: `54,305` mẫu chuẩn
+     - 📁 Số lớp: `38` lớp bệnh học
+     - 🌿 Cây trồng: `14` loài mục tiêu
+     - 📊 Tỷ lệ phân chia: `70% / 10% / 20%` (Train / Val / Test)
+2. **Khối Phân bố dữ liệu theo cây trồng:**
+   - Biểu đồ cột tương tác thể hiện số lượng mẫu của toàn bộ 14 loài cây trồng:
+     - Apple (3.2K), Blueberry (1.5K), Cherry (1.9K), Corn (3.9K), Grape (4.1K), Orange (5.5K), Peach (2.7K), Pepper (2.5K), Potato (2.2K), Raspberry (0.4K), Soybean (5.1K), Squash (1.8K), Strawberry (1.6K), Tomato (18.2K).
 
 ---
 
-## 4. ĐẶC TẢ CHI TIẾT 6 MÀN HÌNH CHỨC NĂNG
+## 4. QUY TRÌNH KIỂM SOÁT TÍNH TOÀN VẸN VÀ XÁC MINH (VERIFICATION)
 
-### 4.1. Màn hình 1: Trang chủ (`app/pages/home.py`)
-- Hero Banner cập nhật Sprint 03: Tổng quan đề tài Nhóm 11, đối chiếu kiến trúc CNN Baseline và MobileNetV2.
-- Nút CTA chuyển nhanh sang chẩn đoán bệnh.
-- Thẻ trạng thái sẵn sàng kết nối mô-đun suy luận và cam kết minh bạch khoa học.
-
-### 4.2. Màn hình 2: Nhận diện bệnh (`app/pages/detection.py`)
-- **Ba phương thức cung cấp ảnh linh hoạt:**
-  1. `📁 Tải tệp ảnh lên`: Hỗ trợ JPG/JPEG/PNG/WEBP dung lượng tối đa 10MB. Tự động chuẩn hóa hướng ảnh qua EXIF transpose cho ảnh chụp từ điện thoại thông minh.
-  2. `📷 Chụp từ Camera`: Hỗ trợ chụp trực tiếp từ webcam/camera điện thoại qua `st.camera_input`.
-     - *Cơ chế Bật/Tắt & Giải phóng phần cứng:* Tích hợp công tắc `st.toggle("🔴 Kích hoạt Camera thiết bị")`. Khi tắt, widget bị unmount giúp trình duyệt giải phóng hoàn toàn luồng camera phần cứng.
-     - *Hướng dẫn truy cập thiết bị:* Chạy `http://localhost:8501` cho máy tính cá nhân. Với điện thoại di động qua Wi-Fi mạng LAN, cung cấp chỉ dẫn bảo mật HTTPS hoặc gợi ý dùng chức năng tải tệp ảnh để chụp từ app máy ảnh gốc của điện thoại.
-  3. `🍃 Ảnh mẫu thuyết trình`: Cho phép nạp tức thì ảnh mẫu demo (Lá cà chua, Lá ngô, Lá táo) phục vụ thuyết trình nhanh trên máy chiếu.
-- **Thanh hướng dẫn chụp ảnh thực địa:** Tích hợp bộ 5 nguyên tắc vàng dạng `st.expander` thu gọn.
-- **Bộ chọn kiến trúc mô hình:** Lựa chọn nhanh giữa `CNN Baseline (Custom 3-Block)` và `MobileNetV2 (Transfer Learning)` kèm huy hiệu trạng thái sống (`🟢 Sẵn sàng` hoặc `🟡 Chờ weights`) và thanh trượt Top-K.
-- **Cam kết trung thực khoa học & Checkpoint chuẩn hóa:** Chỉ nạp checkpoint đã qua importer và xác minh SHA-256 checksum tại `artifacts/models/<model>/<model>.keras` với metadata 38 lớp hợp lệ. Tuyệt đối không tự động nạp checkpoint thô chưa qua kiểm duyệt; từ chối hiển thị nhãn giả hay độ tin cậy giả khi chưa sẵn sàng.
-- **Cơ chế Rerun Cache Control:** Chỉ gọi `adapter.predict()` khi người dùng nhấn nút phân tích. Khi Streamlit rerun do tương tác khác, kết quả trong `session_state` được giữ nguyên mà không gọi lại inference.
-- **Xử lý 5 trạng thái vận hành:** Loading, Model Unavailable, Input Invalid, Prediction Failed, Successful Prediction.
-
-### 4.3. Màn hình 3: Dữ liệu tổng quan (`app/pages/dataset_overview.py`)
-- Nạp tự động tệp `dataset_summary.json` và `class_distribution.csv` từ thư mục `datasets/processed/eda/`, `dataset_kaggle/` hoặc `artifacts/metrics/`.
-- Cơ chế phòng thủ schema: Tự động chuyển đổi chuỗi số thành số nguyên, bỏ qua dòng CSV dị thường.
-- Hiển thị các chỉ số thống kê, biểu đồ phân bố mẫu (`st.bar_chart`) và danh mục các lớp bệnh kèm bộ lọc tìm kiếm trực tiếp.
-
-### 4.4. Màn hình 4: So sánh mô hình (`app/pages/model_comparison.py`)
-- Nạp số liệu thực nghiệm từ `artifacts/metrics/preliminary_model_comparison.csv`, `comparison.json`, hoặc các file run artifacts.
-- **Phân định rõ 3 trạng thái thực nghiệm:**
-  1. `NOT_RUN`: Khi chưa có dữ liệu huấn luyện, hiển thị chính xác chữ `NOT_RUN` cho toàn bộ 5 chỉ số: **Accuracy, Loss, Precision, Recall, F1-Score**.
-  2. `PRELIMINARY_VALIDATION_ONLY`: Đánh dấu rõ các chỉ số đo trên tập Validation (selection set) và cảnh báo chưa phải là kết quả kiểm định không thiên vị trên tập Test chính thức.
-  3. `OFFICIAL_TEST`: Đánh dấu kết quả kiểm định độc lập trên tập Test chuẩn mực.
-- **5 Thẻ chỉ số trọng yếu:** Accuracy, Loss, Macro Precision, Macro Recall, Macro F1-Score cho cả 2 mô hình.
-- **Bảng đối chuẩn tiêu chí chi tiết:** So sánh toàn diện trạng thái, 5 chỉ số, độ trễ (latency), dung lượng file `.keras`, phương pháp tiền xử lý và kiến trúc mạng.
-- **Khám phá biểu đồ thực nghiệm đa nguồn (Training Figures Discovery):** Quét tự động từ `artifacts/figures/`, `datasets/processed/eda/`, và cả các thư mục run thực tế `artifacts/runs/<run_id>/` (bao gồm thư mục con `figures/`). Tự động dán nhãn phân biệt minh bạch giữa biểu đồ Validation Sơ bộ (`[⚠️ Validation Sơ Bộ]`) và Test Chính thức (`[✅ Test Chính Thức]`). Có trạng thái chờ (empty state) chỉ dẫn đường dẫn file mong đợi khi chưa có biểu đồ.
-
-### 4.5. Màn hình 5: Giải thích AI (`app/pages/ai_explanation.py`) — MỚI
-- **5 chuyên đề khoa học trực quan:**
-  1. *CNN Baseline:* Nguyên lý tích chập, trường tiếp nhận cục bộ, cấu trúc 3 khối Conv-BN-ReLU-MaxPool và vai trò của GAP/Dropout.
-  2. *MobileNetV2:* Inverted Residuals, Linear Bottlenecks, Depthwise Separable Convolutions (giảm 8-9 lần FLOPs) và cơ chế Transfer Learning từ ImageNet.
-  3. *Quy trình Tiền xử lý:* Chuyển đổi RGB, resize 224×224 px bằng Bilinear Interpolation, phép chuẩn hóa toán học $[0, 1]$ của CNN vs $[-1, 1]$ của MobileNetV2.
-  4. *Bản chất Confidence:* Giải thích công thức hàm Softmax, sự khác biệt giữa điểm số xếp hạng và xác suất hiệu chuẩn (Calibrated Probability), cảnh báo hiện tượng Overconfidence.
-  5. *Thách thức thực địa (In-the-wild vs PlantVillage):* Bảng so sánh 6 chiều về phông nền, ánh sáng, tư thế lá, bệnh ghép, độ rung nhòe và phạm vi loài cây.
-
-### 4.6. Màn hình 6: Giới thiệu dự án (`app/pages/about.py`)
-- Thông tin học thuật Nhóm 11, mục tiêu đề tài, kiến trúc hệ thống, phạm vi & giới hạn và tuyên bố miễn trừ trách nhiệm y tế thực vật học thuật.
-
----
-
-## 5. CƠ CHẾ BẢO VỆ SUY LUẬN TRÊN STREAMLIT (RERUN CACHE CONTROL)
-
-```
-[Người dùng tương tác] ──▶ Có nhấn "Bắt đầu phân tích"?
-       │
-       ├── KHÔNG ──▶ Sử dụng kết quả lưu trong st.session_state["last_prediction_result"]
-       │             (KHÔNG GỌI PREDICTOR)
-       │
-       └── CÓ ─────▶ Kiểm tra tính toàn vẹn của ảnh
-                     ├── Ảnh lỗi/quá cỡ ──▶ Báo lỗi Input Invalid
-                     └── Ảnh hợp lệ ─────▶ Gọi adapter.predict() ──▶ Lưu session_state
-```
-
-- **Mục tiêu:** Tiết kiệm tài nguyên tính toán, ngăn chặn độ trễ không cần thiết và chống suy luận lặp vô hạn khi người dùng thao tác các widget khác.
-
----
-
-## 6. KIẾN TRÚC PHÁT HIỆN TỰ ĐỘNG ARTIFACTS & ĐIỂM KẾT NỐI ML PIPELINE
-
-Tầng Frontend Sprint 05 hoàn thiện bộ điều hợp `InferenceAdapter` và `artifact_loader` hỗ trợ toàn diện cơ chế phát hiện và thẩm định an toàn:
-
-```
-[UI / InferenceAdapter]
-         │
-         ├── 1. Kiểm tra Deployment chuẩn: artifacts/models/{model_key}/{model_key}.keras
-         │      └── Thẩm định Metadata nghiêm ngặt (validate_model_metadata)
-         │
-         ├── 2. Kiểm tra Kết quả Training tự động: artifacts/runs/{run_id}/{model_key}.keras
-         │      ├── Bỏ qua các run bị hỏng hoặc sai lệch preprocessing
-         │      └── Đọc đồng bộ: class_names.json, metrics.json, training_history.csv
-         │
-         └── 3. Đọc Hợp đồng Dữ liệu EDA:
-                ├── datasets/splits/class_names.json (Khóa 38 lớp từ FAST EDA)
-                └── dataset_kaggle/dataset_summary.json & class_distribution.csv (54.305 ảnh thật)
-```
-
-1. **Đường dẫn trọng số Keras & Thẩm định Metadata:**
-   - Ưu tiên 1 (Deployment): `artifacts/models/{model_key}/{model_key}.keras` kèm `class_names.json`.
-   - Ưu tiên 2 (Training Run): Quét các thư mục trong `artifacts/runs/`. Chỉ chấp nhận run thỏa mãn: tệp trọng số tồn tại và metadata đáp ứng đầy đủ quy chuẩn hợp đồng `ML_INTERFACE.md` (đúng `preprocessing`, `[224, 224, 3]`, nhãn không trùng lặp). Không bao giờ chọn nhầm run chỉ vì mtime mới hơn.
-2. **Hợp đồng Dữ liệu & Trạng thái Manifest:**
-   - Khi có `manifest.csv` và `dataset_contract.json`: Trạng thái `MANIFEST_READY`.
-   - Khi đã khóa `class_names.json` từ EDA nhưng chưa có tệp ảnh gốc: Trạng thái `MANIFEST_PENDING_DATASET`.
-   - Khi chưa có hợp đồng: Trạng thái `PENDING_CODEX_CONTRACT`.
-3. **Phân biệt Thang đo:**
-   - Phân biệt rõ ràng **Độ tin cậy dự đoán (Top-1 Confidence)** của hàm Softmax trên mẫu ảnh cụ thể với **Độ chính xác kiểm nghiệm (Test Accuracy)** trên toàn bộ tập dữ liệu độc lập.
-4. **Nguyên tắc Đạo đức AI:**
-   - Tuyệt đối không sinh nhãn giả hoặc số liệu metrics giả khi chưa có mô hình được huấn luyện hoàn tất.
+- **Kiểm thử tự động:** Hoàn thành 143/143 bài kiểm thử `pytest` trong repo.
+- **Kiểm thử giao diện Streamlit (AppTest):** Kiểm tra toàn diện tất cả 5 màn hình điều hướng, chuyển đổi widget, xoay ảnh, và tương tác thẻ mẫu, không phát sinh bất kỳ ngoại lệ nào.

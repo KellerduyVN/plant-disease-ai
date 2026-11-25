@@ -1,314 +1,515 @@
 /* ==========================================================================
-   Plant Disease Detection AI - Agri-Tech & Presentation Theme
-   Group 11: Xử lý ảnh và Thị giác máy tính - Sprint 03
+   Plant Disease AI - Premium AI Dashboard Theme
+   Strict visual alignment with reference design:
+   - Deep forest green sidebar (#0D2218)
+   - Single clean navigation system (native sidebar nav hidden)
+   - Balanced cards with 12px radius and #E2E8F0 border
+   - Consistent typography and spacing
    ========================================================================== */
 
 :root {
-  --agri-green-primary: #2E7D32;
-  --agri-green-dark: #1B5E20;
-  --agri-green-light: #4CAF50;
-  --agri-green-soft: #E8F5E9;
-  --agri-amber: #FFA000;
-  --agri-amber-soft: #FFF8E1;
-  --agri-red: #D32F2F;
-  --agri-red-soft: #FFEBEE;
-  --agri-blue: #1976D2;
-  --agri-blue-soft: #E3F2FD;
-  --agri-gray-dark: #263238;
-  --agri-gray-medium: #546E7A;
-  --agri-gray-light: #ECEFF1;
-  --agri-bg-surface: #FFFFFF;
-  --agri-border: #E0E0E0;
-  --agri-radius: 8px;
-  --agri-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --sidebar-bg: #0D2218;
+  --sidebar-active: #1D4A33;
+  --sidebar-hover: #163827;
+  --sidebar-text: #E0ECE5;
+  --sidebar-muted: #8EAD9B;
+
+  --app-bg: #F4F7F5;
+  --card-bg: #FFFFFF;
+  --card-border: #E2E8F0;
+  --card-radius: 12px;
+  --card-shadow: 0 2px 8px rgba(13, 34, 24, 0.04);
+
+  --primary-green: #23864E;
+  --primary-green-hover: #1B6D3F;
+  --primary-green-dark: #0D2218;
+  --primary-green-soft: #E8F5E9;
+
+  --danger-red: #B91C1C;
+  --danger-red-soft: #FEE2E2;
+  --healthy-green: #22C55E;
+  --healthy-green-soft: #DCFCE7;
+
+  --text-primary: #1E293B;
+  --text-secondary: #64748B;
 }
 
-/* Card container for sections */
-.agri-card {
-  background-color: var(--agri-bg-surface);
-  border: 1px solid var(--agri-border);
-  border-radius: var(--agri-radius);
-  padding: 1.25rem 1.5rem;
-  margin-bottom: 1rem;
-  box-shadow: var(--agri-shadow);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+/* Global App Container */
+.stApp {
+  background-color: var(--app-bg) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--text-primary);
 }
 
-.agri-card:hover {
-  box-shadow: 0 4px 12px rgba(46, 125, 50, 0.12);
+/* Main Content Area: remove excess padding, balance grid */
+.main .block-container {
+  padding-top: 1rem !important;
+  padding-bottom: 2rem !important;
+  padding-left: 2rem !important;
+  padding-right: 2rem !important;
+  max-width: 1600px !important;
 }
 
-/* Metric / Stat display box */
-.agri-stat-card {
-  background: linear-gradient(135deg, #FFFFFF 0%, #F1F8E9 100%);
-  border: 1px solid #C8E6C9;
-  border-left: 4px solid var(--agri-green-primary);
-  border-radius: var(--agri-radius);
-  padding: 1rem 1.25rem;
-  margin-bottom: 0.75rem;
+/* ==========================================================================
+   SIDEBAR STYLING & DUPLICATE MENU PREVENTION
+   ========================================================================== */
+section[data-testid="stSidebar"] {
+  background-color: var(--sidebar-bg) !important;
+  border-right: 1px solid #132E22 !important;
 }
 
-.agri-stat-label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--agri-gray-medium);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+section[data-testid="stSidebar"] > div:first-child {
+  background-color: var(--sidebar-bg) !important;
 }
 
-.agri-stat-value {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--agri-green-dark);
-  margin-top: 0.25rem;
+/* HIDE STREAMLIT DEFAULT MULTI-PAGE NAVIGATION (Eliminates Duplicate Menu) */
+[data-testid="stSidebarNav"],
+section[data-testid="stSidebar"] nav,
+.st-emotion-cache-16txtl3,
+ul[data-testid="stSidebarNavItems"] {
+  display: none !important;
 }
 
-.agri-stat-sub {
-  font-size: 0.8rem;
-  color: var(--agri-gray-medium);
-  margin-top: 0.25rem;
-}
-
-/* Status Badges */
-.agri-badge {
-  display: inline-block;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border-radius: 12px;
-  text-align: center;
-}
-
-.agri-badge-ready {
-  background-color: var(--agri-green-soft);
-  color: var(--agri-green-dark);
-  border: 1px solid #A5D6A7;
-}
-
-.agri-badge-pending {
-  background-color: var(--agri-amber-soft);
-  color: #B78103;
-  border: 1px solid #FFE082;
-}
-
-.agri-badge-error {
-  background-color: var(--agri-red-soft);
-  color: var(--agri-red);
-  border: 1px solid #FFCDD2;
-}
-
-.agri-badge-info {
-  background-color: var(--agri-blue-soft);
-  color: var(--agri-blue);
-  border: 1px solid #BBDEFB;
-}
-
-/* Callout / Information Notice Boxes */
-.agri-callout {
-  border-radius: var(--agri-radius);
-  padding: 1rem 1.25rem;
-  margin: 1rem 0;
+/* Sidebar Brand Header */
+.sidebar-brand-box {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
+  padding: 0.5rem 0.5rem 1.25rem 0.5rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.agri-callout-warning {
-  background-color: #FFFDE7;
-  border-left: 4px solid var(--agri-amber);
-  color: #5D4037;
-}
-
-.agri-callout-info {
-  background-color: #E8F5E9;
-  border-left: 4px solid var(--agri-green-primary);
-  color: #1B5E20;
-}
-
-.agri-callout-danger {
-  background-color: var(--agri-red-soft);
-  border-left: 4px solid var(--agri-red);
-  color: #B71C1C;
-}
-
-/* Workflow step cards */
-.agri-step-card {
-  background-color: #FAFAFA;
-  border: 1px solid var(--agri-border);
-  border-radius: var(--agri-radius);
-  padding: 1.25rem;
-  height: 100%;
+.sidebar-logo-icon {
+  width: 38px;
+  height: 38px;
+  background: linear-gradient(135deg, #2E7D32 0%, #1B5E20 100%);
+  border-radius: 10px;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
-.agri-step-number {
+.sidebar-brand-title {
+  color: #FFFFFF !important;
+  font-size: 1.2rem !important;
+  font-weight: 700 !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+}
+
+.sidebar-brand-sub {
+  color: var(--sidebar-muted) !important;
+  font-size: 0.8rem !important;
+  margin: 0.15rem 0 0 0 !important;
+}
+
+/* Custom Navigation Radio in Sidebar */
+section[data-testid="stSidebar"] div[data-testid="stRadio"] > div {
+  gap: 0.35rem !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stRadio"] label {
+  background-color: transparent;
+  color: var(--sidebar-text) !important;
+  padding: 0.65rem 0.9rem !important;
+  border-radius: 8px !important;
+  transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  font-size: 0.92rem;
+  margin-bottom: 0.2rem;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {
+  background-color: var(--sidebar-hover) !important;
+  color: #FFFFFF !important;
+}
+
+section[data-testid="stSidebar"] label:has(input[type="checkbox"]) {
+  color: var(--sidebar-text) !important;
+  opacity: 1 !important;
+}
+
+section[data-testid="stSidebar"] label:has(input[type="checkbox"]) * {
+  color: var(--sidebar-text) !important;
+}
+
+/* Active navigation item */
+section[data-testid="stSidebar"] div[data-testid="stRadio"] label[data-checked="true"],
+section[data-testid="stSidebar"] div[data-testid="stRadio"] label:has(input:checked) {
+  background-color: var(--sidebar-active) !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+/* Hide native radio circle */
+section[data-testid="stSidebar"] div[data-testid="stRadio"] input[type="radio"] {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  overflow: hidden !important;
+}
+
+section[data-testid="stSidebar"] div[data-testid="stRadio"] label:focus-within {
+  outline: 3px solid #A7F3D0 !important;
+  outline-offset: 2px !important;
+}
+
+/* Sidebar Footer */
+.sidebar-footer-decor {
+  margin-top: 2rem;
+  padding: 1rem 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--sidebar-muted);
+  font-size: 0.82rem;
+}
+
+/* ==========================================================================
+   TOP HEADER BAR
+   ========================================================================== */
+.top-header-panel {
+  background: #FFFFFF;
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  padding: 1rem 1.5rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.header-icon-badge {
+  width: 44px;
+  height: 44px;
+  background: linear-gradient(135deg, #2E7D32 0%, #1E6B42 100%);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  color: #FFFFFF;
+}
+
+.header-title-text {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #0F172A;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.header-subtitle-text {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  margin: 0.2rem 0 0 0;
+}
+
+/* ==========================================================================
+   UNIFIED CARD COMPONENT (Cards 1, 2, 3)
+   ========================================================================== */
+.dashboard-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  padding: 1.25rem;
+  box-shadow: var(--card-shadow);
+  margin-bottom: 1rem;
+}
+
+.card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.step-num-badge {
+  width: 26px;
+  height: 26px;
+  background-color: var(--sidebar-bg);
+  color: #FFFFFF;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  background-color: var(--agri-green-primary);
-  color: white;
-  border-radius: 50%;
+  font-size: 0.82rem;
   font-weight: 700;
-  font-size: 0.85rem;
-  margin-bottom: 0.5rem;
+  flex-shrink: 0;
 }
 
-/* Sidebar branding */
-.agri-sidebar-brand {
-  padding: 0.5rem 0;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--agri-border);
-}
-
-.agri-brand-title {
+.card-main-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--agri-green-dark);
+  color: #0F172A;
   margin: 0;
 }
 
-.agri-brand-sub {
-  font-size: 0.78rem;
-  color: var(--agri-gray-medium);
+.card-subtitle-caption {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
   margin: 0.15rem 0 0 0;
 }
 
-/* Metadata pill table */
-.agri-meta-pill {
-  background-color: #F1F5F9;
-  color: #334155;
-  border-radius: 4px;
-  padding: 0.2rem 0.5rem;
-  font-family: monospace;
-  font-size: 0.82rem;
-}
-
-/* Footer note */
-.agri-footer {
-  margin-top: 3rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--agri-border);
-  text-align: center;
-  color: var(--agri-gray-medium);
-  font-size: 0.82rem;
-}
-
 /* ==========================================================================
-   Photography Guidelines Cards
+   CARD 1: SAMPLE THUMBNAILS
    ========================================================================== */
-.guide-card {
+.sample-leaf-btn {
+  text-align: center;
+  cursor: pointer;
   border-radius: 8px;
-  padding: 1rem 1.2rem;
-  margin-bottom: 0.75rem;
-  border: 1px solid #E0E0E0;
-  display: flex;
-  gap: 0.85rem;
-  align-items: flex-start;
+  overflow: hidden;
+  border: 2px solid #E2E8F0;
+  transition: border-color 0.15s ease-in-out, transform 0.15s ease-in-out;
 }
 
-.guide-card-do {
-  background-color: #F1F8E9;
-  border-left: 4px solid #2E7D32;
-}
-
-.guide-card-dont {
-  background-color: #FFEBEE;
-  border-left: 4px solid #C62828;
-}
-
-.guide-card-warn {
-  background-color: #FFFDE7;
-  border-left: 4px solid #F57F17;
+.sample-leaf-btn:hover {
+  border-color: var(--primary-green);
+  transform: translateY(-2px);
 }
 
 /* ==========================================================================
-   Presentation Mode (Projector Optimization)
-   Activated when st.session_state['presentation_mode'] is True
+   CARD 2: IMAGE PREVIEW & ACTIONS
    ========================================================================== */
-.presentation-container {
-  padding: 1rem 0;
-}
-
-.presentation-hero {
-  background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 100%);
-  color: white;
-  border-radius: 12px;
-  padding: 1.75rem 2rem;
-  margin-bottom: 1.5rem;
-  box-shadow: 0 6px 20px rgba(27, 94, 32, 0.25);
-}
-
-.presentation-hero h2 {
-  color: #FFFFFF !important;
-  font-size: 2.2rem !important;
-  margin: 0 0 0.5rem 0 !important;
-}
-
-.presentation-hero p {
-  color: #E8F5E9 !important;
-  font-size: 1.2rem !important;
-  line-height: 1.5 !important;
-  margin: 0 !important;
-}
-
-.presentation-step-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 1.5rem 0;
-}
-
-.presentation-step-item {
-  flex: 1;
-  background-color: #FFFFFF;
-  border: 2px solid #C8E6C9;
+.image-preview-wrapper {
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
   border-radius: 10px;
-  padding: 1.25rem 1rem;
-  text-align: center;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
-}
-
-.presentation-step-item.active {
-  border-color: #2E7D32;
-  background-color: #F1F8E9;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 14px rgba(46, 125, 50, 0.15);
-}
-
-.presentation-step-title {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #1B5E20;
-  margin-top: 0.4rem;
-}
-
-/* Architecture visual blocks for AI Explanation */
-.arch-flow {
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  overflow-x: auto;
-  padding: 1rem 0;
+  justify-content: center;
+  min-height: 280px;
+  margin-bottom: 0.75rem;
 }
 
-.arch-node {
-  background-color: #FFFFFF;
-  border: 2px solid #2E7D32;
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
-  min-width: 130px;
-  text-align: center;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #1B5E20;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+/* ==========================================================================
+   CARD 3: DIAGNOSIS BANNER & BOTANICAL INFO
+   ========================================================================== */
+.diagnosis-banner {
+  background: #FFFFFF;
+  border: 1px solid #F1F5F9;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
 }
 
-.arch-arrow {
-  color: #4CAF50;
+.diagnosis-disease-en {
   font-size: 1.25rem;
   font-weight: 700;
+  color: var(--danger-red);
+  margin: 0;
+  line-height: 1.2;
+}
+
+.diagnosis-disease-vi {
+  font-size: 0.92rem;
+  color: #334155;
+  margin: 0.2rem 0 0 0;
+}
+
+.confidence-score-badge {
+  background-color: var(--danger-red-soft);
+  border: 1px solid #FECACA;
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem;
+  text-align: center;
+}
+
+.confidence-score-val {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--danger-red);
+  line-height: 1;
+}
+
+.confidence-score-lbl {
+  font-size: 0.72rem;
+  color: #7F1D1D;
+  margin-bottom: 0.15rem;
+}
+
+/* Top 5 Progress List */
+.top5-item-row {
+  margin-bottom: 0.6rem;
+}
+
+.top5-item-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 0.2rem;
+}
+
+.top5-item-name {
+  font-weight: 600;
+  color: #334155;
+}
+
+.top5-item-pct {
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.top5-bar-bg {
+  background-color: #E2E8F0;
+  border-radius: 4px;
+  height: 8px;
+  overflow: hidden;
+}
+
+.top5-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+}
+
+/* Botanical Info Box */
+.botanical-info-box {
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.botanical-info-item {
+  margin-bottom: 0.5rem;
+}
+
+.botanical-info-label {
+  font-weight: 700;
+  color: #0F172A;
+  display: block;
+}
+
+/* ==========================================================================
+   PRIMARY BUTTONS & CONTROLS
+   ========================================================================== */
+.stButton > button {
+  background-color: var(--primary-green) !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 0.55rem 1.25rem !important;
+  transition: background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out, transform 0.15s ease-in-out !important;
+  box-shadow: 0 2px 5px rgba(35, 134, 78, 0.2) !important;
+}
+
+.stButton > button:hover {
+  background-color: var(--primary-green-hover) !important;
+  box-shadow: 0 4px 10px rgba(35, 134, 78, 0.3) !important;
+  transform: translateY(-1px) !important;
+}
+
+/* Keyboard focus and responsive layouts */
+:where(button, input, textarea, select, a, [role="radio"]):focus-visible {
+  outline: 3px solid #23864E !important;
+  outline-offset: 2px !important;
+}
+
+.stButton > button,
+section[data-testid="stSidebar"] label,
+[data-testid="stFileUploader"] button {
+  touch-action: manipulation;
+}
+
+@media (max-width: 1100px) {
+  .main .block-container {
+    padding-left: 1.25rem !important;
+    padding-right: 1.25rem !important;
+  }
+
+  .header-title-text {
+    font-size: 1.3rem;
+  }
+}
+
+@media (max-width: 1100px) and (min-width: 701px) {
+  .main [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+  }
+
+  .main [data-testid="stHorizontalBlock"] > [data-testid="column"] {
+    flex: 1 1 calc(50% - 0.75rem) !important;
+    min-width: calc(50% - 0.75rem) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .main .block-container {
+    padding-top: 0.65rem !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+
+  .top-header-panel {
+    padding: 0.85rem;
+    gap: 0.65rem;
+  }
+
+  .header-title-text {
+    font-size: 1.15rem;
+  }
+
+  .header-subtitle-text,
+  .card-subtitle-caption {
+    font-size: 0.8rem;
+  }
+
+  .diagnosis-banner {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .confidence-score-badge {
+    min-width: 7rem;
+  }
+
+  .image-preview-wrapper {
+    min-height: 200px;
+  }
+
+  .stButton > button,
+  [data-testid="stFileUploader"] button {
+    min-height: 2.75rem;
+  }
+
+  .main [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+  }
+
+  .main [data-testid="stHorizontalBlock"] > [data-testid="column"] {
+    flex: 1 1 100% !important;
+    min-width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

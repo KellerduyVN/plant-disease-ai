@@ -623,6 +623,7 @@ def list_evaluation_figures() -> List[Dict[str, Any]]:
             "source_run": from_run,
             "is_preliminary": is_prelim,
             "evaluation_scope": scope,
+            "tag_display": tag,
             "title": title,
         })
 

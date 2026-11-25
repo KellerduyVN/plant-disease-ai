@@ -41,9 +41,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error 'Could not run the selected Python interpreter.'
     exit 2
 }
-if ($versionText -notmatch '^3\.12\.') {
-    Write-Error "This project pins dependencies for Python 3.12; selected interpreter is $versionText. Use py -3.12 -m venv .venv, then run this script again."
+if ($versionText -notmatch '^3\.(11|12)\.') {
+    Write-Error "This project supports Python 3.11 and 3.12; selected interpreter is $versionText. Use py -3.12 -m venv .venv, then run this script again."
     exit 2
+}
+if ($versionText -match '^3\.11\.') {
+    Write-Warning 'Using Python 3.11 from the repository virtual environment; dependency pins will be checked before startup. Python 3.12 remains the default when no .venv exists.'
 }
 Write-Host "Python version: $versionText"
 

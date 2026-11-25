@@ -1,14 +1,21 @@
-"""Sidebar navigation, presentation mode toggle, and system status monitor component."""
+"""Sidebar navigation and branding component for Plant Disease Detection AI.
 
-from typing import Dict
+Implements the single, official navigation system matching the target UI specification:
+- Top logo: Leaf icon + 'Plant Disease AI' + 'AI nhận diện bệnh cây trồng'
+- 5 Core navigation items with sleek pill indicators
+- Atmospheric botanical branding
+- System readiness indicator and version footer
+"""
+
+import textwrap
 import streamlit as st
 
-from app.config import APP_NAME, APP_VERSION, COURSE_NAME, PAGES, TEAM_NAME
+from app.config import APP_NAME, APP_VERSION, PAGES
 from app.services.artifact_loader import check_system_readiness
 
 
 def render_sidebar(current_page_key: str) -> str:
-    """Render the application sidebar with navigation, presentation mode, and live system status.
+    """Render the application sidebar matching the reference UI design.
 
     Args:
         current_page_key: Currently active page key.
@@ -17,114 +24,91 @@ def render_sidebar(current_page_key: str) -> str:
         Selected page key.
     """
     with st.sidebar:
-        # 1. Branding
-        st.markdown(
-            f"""
-            <div class="agri-sidebar-brand">
-                <div style="font-size: 1.8rem; line-height: 1; margin-bottom: 0.25rem;">🌿 🍃</div>
-                <h3 class="agri-brand-title">{APP_NAME}</h3>
-                <p class="agri-brand-sub">{TEAM_NAME} • {COURSE_NAME}</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        # 1. Top Logo & Branding Header
+        brand_html = (
+            f'<div class="sidebar-brand-box">'
+            f'<div class="sidebar-logo-icon">🌿</div>'
+            f'<div>'
+            f'<h3 class="sidebar-brand-title">{APP_NAME}</h3>'
+            f'<p class="sidebar-brand-sub">AI nhận diện bệnh cây trồng</p>'
+            f'</div>'
+            f'</div>'
         )
+        st.markdown(brand_html, unsafe_allow_html=True)
 
-        # 2. Presentation Mode Switch
-        st.caption("CHẾ ĐỘ HIỂN THỊ")
-        pres_mode = st.toggle(
-            "📽️ Chế độ Thuyết trình",
-            value=st.session_state.get("presentation_mode", False),
-            help="Tối ưu độ tương phản, tăng kích thước chữ và quy trình 3 bước rõ ràng cho màn hình máy chiếu.",
-            key="presentation_mode_toggle",
-        )
-        st.session_state["presentation_mode"] = pres_mode
-
-        if pres_mode:
-            st.info("💡 Đang bật Chế độ Thuyết trình (Projector Mode). Giao diện tối ưu trực quan cho người nghe.")
-
-        st.markdown("---")
-
-        # 3. Page Navigation Radio
-        page_options = list(PAGES.keys())
-        page_labels = [f"{PAGES[k]['icon']}  {PAGES[k]['title']}" for k in page_options]
+        # 2. Five Core Navigation Items
+        page_keys = list(PAGES.keys())
+        page_labels = [f"{PAGES[k]['icon']}  {PAGES[k]['title']}" for k in page_keys]
 
         try:
-            curr_idx = page_options.index(current_page_key)
+            curr_idx = page_keys.index(current_page_key)
         except ValueError:
             curr_idx = 0
 
         target_label = page_labels[curr_idx]
-        if "sidebar_navigation_radio" not in st.session_state or st.session_state.get("_synced_page") != current_page_key:
+        if (
+            "sidebar_navigation_radio" not in st.session_state
+            or st.session_state.get("_synced_page") != current_page_key
+        ):
             st.session_state["sidebar_navigation_radio"] = target_label
 
-        st.caption("ĐIỀU HƯỚNG ỨNG DỤNG")
         selected_label = st.radio(
-            "Chọn chuyên mục",
+            "Điều hướng ứng dụng",
             options=page_labels,
             label_visibility="collapsed",
             key="sidebar_navigation_radio",
         )
-        selected_key = page_options[page_labels.index(selected_label)]
+        selected_key = page_keys[page_labels.index(selected_label)]
         st.session_state["_synced_page"] = selected_key
 
-        st.markdown("---")
+        # 3. Compact Presentation Mode Toggle
+        st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
+        pres_mode = st.toggle(
+            "📽️ Chế độ Thuyết trình",
+            value=st.session_state.get("presentation_mode", False),
+            key="presentation_mode_toggle",
+            help="Tối ưu độ tương phản và cỡ chữ cho màn hình máy chiếu.",
+        )
+        st.session_state["presentation_mode"] = pres_mode
 
-        # 4. Live System Readiness Monitor
+        # 4. Botanical Atmosphere & System Status
         readiness = check_system_readiness()
-        st.caption("TRẠNG THÁI HỆ THỐNG")
-
         cnn_ready = readiness["cnn"]["ready"]
         mob_ready = readiness["mobilenetv2"]["ready"]
-        data_ready = readiness["dataset_summary_ready"]
-        class_count = readiness["classes"]["count"]
 
-        # CNN status
         cnn_badge = (
-            '<span class="agri-badge agri-badge-ready">Sẵn sàng</span>'
+            "<span style='color: #4ADE80; font-weight: 600;'>Sẵn sàng</span>"
             if cnn_ready
-            else '<span class="agri-badge agri-badge-pending">Chờ weights</span>'
+            else "<span style='color: #FBBF24;'>Chưa được duyệt</span>"
         )
-        # MobileNetV2 status
         mob_badge = (
-            '<span class="agri-badge agri-badge-ready">Sẵn sàng</span>'
+            "<span style='color: #4ADE80; font-weight: 600;'>Sẵn sàng</span>"
             if mob_ready
-            else '<span class="agri-badge agri-badge-pending">Chờ weights</span>'
-        )
-        # Data summary status
-        data_badge = (
-            '<span class="agri-badge agri-badge-ready">Đã nạp</span>'
-            if data_ready
-            else '<span class="agri-badge agri-badge-pending">Chờ EDA</span>'
+            else "<span style='color: #FBBF24;'>Chưa được duyệt</span>"
         )
 
-        st.markdown(
-            f"""
-            <div style="font-size: 0.83rem; background-color: #F8FAF8; padding: 0.75rem; border-radius: 6px; border: 1px solid #E0E0E0;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
-                    <span>🧠 CNN Baseline:</span>
-                    {cnn_badge}
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
-                    <span>⚡ MobileNetV2:</span>
-                    {mob_badge}
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
-                    <span>📊 Dữ liệu EDA:</span>
-                    {data_badge}
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span>🏷️ Nhãn phân lớp:</span>
-                    <strong style="color: #2E7D32;">{class_count if class_count > 0 else 'Chưa nạp'}</strong>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        status_box_html = (
+            f'<div style="background-color: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 0.65rem 0.85rem; margin-top: 1rem; border: 1px solid rgba(255, 255, 255, 0.06); font-size: 0.78rem; color: #94A3B8;">'
+            f'<div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">'
+            f'<span>🧠 CNN:</span><span>{cnn_badge}</span>'
+            f'</div>'
+            f'<div style="display: flex; justify-content: space-between;">'
+            f'<span>⚡ MobileNetV2:</span><span>{mob_badge}</span>'
+            f'</div>'
+            f'</div>'
         )
+        st.markdown(status_box_html, unsafe_allow_html=True)
 
-        st.markdown("---")
-
-        # 5. Footer info
-        st.caption(f"Sprint 05 • v{APP_VERSION}")
-        st.caption("AI Lead: Codex | UI Lead: Group 11")
+        # 5. Bottom Logo Branding Footer
+        footer_decor_html = (
+            f'<div class="sidebar-footer-decor">'
+            f'<span style="font-size: 1.1rem;">🌱</span>'
+            f'<div>'
+            f'<strong style="color: #E2E8F0; display: block;">Plant Disease AI</strong>'
+            f'<span style="font-size: 0.72rem; color: #64748B;">v1.0.0</span>'
+            f'</div>'
+            f'</div>'
+        )
+        st.markdown(footer_decor_html, unsafe_allow_html=True)
 
     return selected_key

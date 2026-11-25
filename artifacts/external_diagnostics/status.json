@@ -1,0 +1,359 @@
+{
+  "status": "EVALUATED",
+  "checkpoint_sha256": "d9949eaf52ec1d440528c703bd6927c229237d8193513cf1e2e4d7906bf6f621",
+  "image_count": 4,
+  "records": [
+    {
+      "filename": "2-1536x983.jpg",
+      "original": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\2-1536x983.jpg",
+        "sha256": "4e19fdfd0ad48d578946dd93277b54250f61bb78c22da5383fde436860b7bf58",
+        "predicted_label": "Tomato___Early_blight",
+        "predicted_plant": "Tomato",
+        "confidence": 0.3995790481567383,
+        "inference_time_ms": 673.2448000111617,
+        "top5": [
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.3995790481567383
+          },
+          {
+            "class_index": 30,
+            "class_name": "Tomato___Late_blight",
+            "plant": "Tomato",
+            "probability": 0.3866885304450989
+          },
+          {
+            "class_index": 0,
+            "class_name": "Apple___Apple_scab",
+            "plant": "Apple",
+            "probability": 0.0966513380408287
+          },
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.05173768103122711
+          },
+          {
+            "class_index": 21,
+            "class_name": "Potato___Late_blight",
+            "plant": "Potato",
+            "probability": 0.03710847347974777
+          }
+        ]
+      },
+      "cropped": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\cropped\\crop_2-1536x983.jpg",
+        "sha256": "6b036df4719ba41dcbfee61e9da22c5118f67a0c04e2f4b188018031c569f765",
+        "predicted_label": "Apple___Cedar_apple_rust",
+        "predicted_plant": "Apple",
+        "confidence": 0.3143017292022705,
+        "inference_time_ms": 73.50379999843426,
+        "top5": [
+          {
+            "class_index": 2,
+            "class_name": "Apple___Cedar_apple_rust",
+            "plant": "Apple",
+            "probability": 0.3143017292022705
+          },
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.23214852809906006
+          },
+          {
+            "class_index": 5,
+            "class_name": "Cherry_(including_sour)___Powdery_mildew",
+            "plant": "Cherry_(including_sour)",
+            "probability": 0.08336402475833893
+          },
+          {
+            "class_index": 8,
+            "class_name": "Corn_(maize)___Common_rust_",
+            "plant": "Corn_(maize)",
+            "probability": 0.08147640526294708
+          },
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.06342484802007675
+          }
+        ]
+      },
+      "comparison": {
+        "label_changed": true,
+        "plant_changed": true,
+        "confidence_diff": -0.08527731895446777
+      }
+    },
+    {
+      "filename": "benh-dom-la-1.webp",
+      "original": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\benh-dom-la-1.webp",
+        "sha256": "09854f6dc1734f2db64ed64bc68de54b835297d4e13b113dde21b0305ec8496b",
+        "predicted_label": "Grape___Black_rot",
+        "predicted_plant": "Grape",
+        "confidence": 0.5311341881752014,
+        "inference_time_ms": 72.82210000266787,
+        "top5": [
+          {
+            "class_index": 11,
+            "class_name": "Grape___Black_rot",
+            "plant": "Grape",
+            "probability": 0.5311341881752014
+          },
+          {
+            "class_index": 25,
+            "class_name": "Squash___Powdery_mildew",
+            "plant": "Squash",
+            "probability": 0.26186656951904297
+          },
+          {
+            "class_index": 32,
+            "class_name": "Tomato___Septoria_leaf_spot",
+            "plant": "Tomato",
+            "probability": 0.1488991528749466
+          },
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.022934654727578163
+          },
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.01105243805795908
+          }
+        ]
+      },
+      "cropped": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\cropped\\crop_benh-dom-la-1.webp",
+        "sha256": "3dcd00131953c80a098cf0bbc4f664a1abceef6ae519c1923da00e6510813abb",
+        "predicted_label": "Pepper,_bell___Bacterial_spot",
+        "predicted_plant": "Pepper,_bell",
+        "confidence": 0.507435142993927,
+        "inference_time_ms": 70.60589999309741,
+        "top5": [
+          {
+            "class_index": 18,
+            "class_name": "Pepper,_bell___Bacterial_spot",
+            "plant": "Pepper,_bell",
+            "probability": 0.507435142993927
+          },
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.12050963193178177
+          },
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.08805069327354431
+          },
+          {
+            "class_index": 30,
+            "class_name": "Tomato___Late_blight",
+            "plant": "Tomato",
+            "probability": 0.055427152663469315
+          },
+          {
+            "class_index": 25,
+            "class_name": "Squash___Powdery_mildew",
+            "plant": "Squash",
+            "probability": 0.04320423677563667
+          }
+        ]
+      },
+      "comparison": {
+        "label_changed": true,
+        "plant_changed": true,
+        "confidence_diff": -0.023699045181274414
+      }
+    },
+    {
+      "filename": "benh-moc-suong-tren-cay-khoai-tay.webp",
+      "original": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\benh-moc-suong-tren-cay-khoai-tay.webp",
+        "sha256": "643f0744c061e5963a1fcc153cc1848d8a2674f63c88f0d6b09e31618499b422",
+        "predicted_label": "Strawberry___Leaf_scorch",
+        "predicted_plant": "Strawberry",
+        "confidence": 0.4488779604434967,
+        "inference_time_ms": 74.49900000938214,
+        "top5": [
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.4488779604434967
+          },
+          {
+            "class_index": 32,
+            "class_name": "Tomato___Septoria_leaf_spot",
+            "plant": "Tomato",
+            "probability": 0.4246976971626282
+          },
+          {
+            "class_index": 20,
+            "class_name": "Potato___Early_blight",
+            "plant": "Potato",
+            "probability": 0.03563309833407402
+          },
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.0295597855001688
+          },
+          {
+            "class_index": 37,
+            "class_name": "Tomato___healthy",
+            "plant": "Tomato",
+            "probability": 0.027367066591978073
+          }
+        ]
+      },
+      "cropped": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\cropped\\crop_benh-moc-suong-tren-cay-khoai-tay.webp",
+        "sha256": "c310a391512261df43fb00a5901141780c8d84733c364ffe4b7bb495d2b156c7",
+        "predicted_label": "Strawberry___Leaf_scorch",
+        "predicted_plant": "Strawberry",
+        "confidence": 0.7083779573440552,
+        "inference_time_ms": 54.43619999277871,
+        "top5": [
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.7083779573440552
+          },
+          {
+            "class_index": 8,
+            "class_name": "Corn_(maize)___Common_rust_",
+            "plant": "Corn_(maize)",
+            "probability": 0.11015240848064423
+          },
+          {
+            "class_index": 32,
+            "class_name": "Tomato___Septoria_leaf_spot",
+            "plant": "Tomato",
+            "probability": 0.09974737465381622
+          },
+          {
+            "class_index": 18,
+            "class_name": "Pepper,_bell___Bacterial_spot",
+            "plant": "Pepper,_bell",
+            "probability": 0.05497746914625168
+          },
+          {
+            "class_index": 20,
+            "class_name": "Potato___Early_blight",
+            "plant": "Potato",
+            "probability": 0.010906786657869816
+          }
+        ]
+      },
+      "comparison": {
+        "label_changed": false,
+        "plant_changed": false,
+        "confidence_diff": 0.25949999690055847
+      }
+    },
+    {
+      "filename": "wwwprofesfarcom-copyright-suong-mai-khoai-tay-7.jpg",
+      "original": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\wwwprofesfarcom-copyright-suong-mai-khoai-tay-7.jpg",
+        "sha256": "6a0247e65dc5d9ddacd0b9298215b67ba20e653bc8067466fb26ddd1669ea7ec",
+        "predicted_label": "Tomato___Late_blight",
+        "predicted_plant": "Tomato",
+        "confidence": 0.9151143431663513,
+        "inference_time_ms": 69.77420000475831,
+        "top5": [
+          {
+            "class_index": 30,
+            "class_name": "Tomato___Late_blight",
+            "plant": "Tomato",
+            "probability": 0.9151143431663513
+          },
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.07252506166696548
+          },
+          {
+            "class_index": 26,
+            "class_name": "Strawberry___Leaf_scorch",
+            "plant": "Strawberry",
+            "probability": 0.005625513382256031
+          },
+          {
+            "class_index": 5,
+            "class_name": "Cherry_(including_sour)___Powdery_mildew",
+            "plant": "Cherry_(including_sour)",
+            "probability": 0.005136136896908283
+          },
+          {
+            "class_index": 28,
+            "class_name": "Tomato___Bacterial_spot",
+            "plant": "Tomato",
+            "probability": 0.00030941504519432783
+          }
+        ]
+      },
+      "cropped": {
+        "path": "C:\\Project\\plant-disease-ai\\artifacts\\external_diagnostics\\potato\\cropped\\crop_wwwprofesfarcom-copyright-suong-mai-khoai-tay-7.jpg",
+        "sha256": "e883326405e07ca4fccaff21ff0193d000094712e28afbf7ef9a2c7c21c6b7ab",
+        "predicted_label": "Tomato___Early_blight",
+        "predicted_plant": "Tomato",
+        "confidence": 0.4994778633117676,
+        "inference_time_ms": 57.180899995728396,
+        "top5": [
+          {
+            "class_index": 29,
+            "class_name": "Tomato___Early_blight",
+            "plant": "Tomato",
+            "probability": 0.4994778633117676
+          },
+          {
+            "class_index": 30,
+            "class_name": "Tomato___Late_blight",
+            "plant": "Tomato",
+            "probability": 0.3269006311893463
+          },
+          {
+            "class_index": 5,
+            "class_name": "Cherry_(including_sour)___Powdery_mildew",
+            "plant": "Cherry_(including_sour)",
+            "probability": 0.12901237607002258
+          },
+          {
+            "class_index": 19,
+            "class_name": "Pepper,_bell___healthy",
+            "plant": "Pepper,_bell",
+            "probability": 0.007819409482181072
+          },
+          {
+            "class_index": 16,
+            "class_name": "Peach___Bacterial_spot",
+            "plant": "Peach",
+            "probability": 0.007758417632430792
+          }
+        ]
+      },
+      "comparison": {
+        "label_changed": true,
+        "plant_changed": false,
+        "confidence_diff": -0.41563647985458374
+      }
+    }
+  ]
+}

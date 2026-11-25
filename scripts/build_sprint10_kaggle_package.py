@@ -16,13 +16,17 @@ if str(ROOT) not in __import__("sys").path:
     __import__("sys").path.insert(0, str(ROOT))
 CANONICAL_ZIP = ROOT / "dataset_kaggle" / "plant_disease_canonical_rebuild.zip"
 CACHE = ROOT / "dataset_kaggle" / "plantvillage_deep_scan_cache_rebuild.json"
-PACKAGE = ROOT / "artifacts" / "kaggle_bridge" / "sprint10_preliminary_training_package.zip"
+PACKAGE = ROOT / "artifacts" / "kaggle_bridge" / "sprint10_preliminary_training_package_mountfix_v3.zip"
 NOTEBOOK = ROOT / "notebooks" / "05_kaggle_preliminary_training.ipynb"
-EXPECTED_PACKAGE_ZIP = "sprint10_preliminary_training_package.zip"
 
 
-def discover_package_mounts(input_root: Path, expected_zip: str = EXPECTED_PACKAGE_ZIP):
+def discover_package_mounts(input_root: Path, expected_zip: str | None = None):
     """Return valid (kind, path) package mounts; no account or owner assumptions."""
+    required = (
+        "src/training/train.py", "configs/train_cnn.yaml", "configs/train_mobilenetv2.yaml",
+        "scripts/audit_near_duplicates.py", "scripts/preflight_kaggle_bundle.py",
+        "dataset_kaggle/plantvillage_deep_scan_cache_rebuild.json",
+    )
     input_root = Path(input_root)
     found = []
     if not input_root.is_dir():
@@ -31,26 +35,54 @@ def discover_package_mounts(input_root: Path, expected_zip: str = EXPECTED_PACKA
         current = Path(base)
         depth = len(current.relative_to(input_root).parts)
         dirs[:] = [d for d in dirs if depth < 8 and d.lower() != "color"]
-        if expected_zip in files:
-            candidate = current / expected_zip
+        zip_names = [name for name in files if name.lower().endswith(".zip")
+                     and (expected_zip is None or name == expected_zip)]
+        for zip_name in zip_names:
+            candidate = current / zip_name
             try:
                 with zipfile.ZipFile(candidate) as archive:
                     names = set(archive.namelist())
-                    if {"project/package_manifest.json", "project/src/training/train.py"} <= names:
+                    manifest = json.loads(archive.read("project/package_manifest.json").decode("utf-8"))
+                    listed = set(manifest) if isinstance(manifest, dict) else set()
+                    manifest_schema_valid = bool(listed) and all(
+                        isinstance(rel, str) and isinstance(meta, dict)
+                        and isinstance(meta.get("size_bytes"), int) and meta["size_bytes"] >= 0
+                        and isinstance(meta.get("sha256"), str) and len(meta["sha256"]) == 64
+                        and all(char in "0123456789abcdef" for char in meta["sha256"].lower())
+                        for rel, meta in manifest.items()
+                    ) if isinstance(manifest, dict) else False
+                    required_members = {f"project/{rel}" for rel in required}
+                    canonical = "dataset_kaggle/plant_disease_canonical_rebuild.zip"
+                    if (manifest_schema_valid and set(required) <= listed and canonical in listed
+                            and {"project/package_manifest.json", *required_members} <= names):
                         found.append(("zip", candidate))
-            except (OSError, zipfile.BadZipFile):
+            except (OSError, zipfile.BadZipFile, KeyError, json.JSONDecodeError, TypeError):
                 continue
         if "package_manifest.json" in files:
-            required = ("src/training/train.py", "configs/train_cnn.yaml",
-                        "configs/train_mobilenetv2.yaml", "scripts/audit_near_duplicates.py",
-                        "scripts/preflight_kaggle_bundle.py",
-                        "dataset_kaggle/plantvillage_deep_scan_cache_rebuild.json")
             if all((current / name).is_file() for name in required):
                 try:
                     manifest = json.loads((current / "package_manifest.json").read_text(encoding="utf-8"))
-                    if isinstance(manifest, dict) and manifest:
+                    # Kaggle may expand the nested canonical ZIP in place. The
+                    # package manifest must still identify all required source
+                    # files and cache; later cells verify every listed digest.
+                    listed = set(manifest) if isinstance(manifest, dict) else set()
+                    manifest_schema_valid = bool(listed) and all(
+                        isinstance(rel, str) and isinstance(meta, dict)
+                        and isinstance(meta.get("size_bytes"), int) and meta["size_bytes"] >= 0
+                        and isinstance(meta.get("sha256"), str) and len(meta["sha256"]) == 64
+                        and all(char in "0123456789abcdef" for char in meta["sha256"].lower())
+                        for rel, meta in manifest.items()
+                    ) if isinstance(manifest, dict) else False
+                    canonical_zip = "dataset_kaggle/plant_disease_canonical_rebuild.zip"
+                    canonical_dir = current / "dataset_kaggle/plant_disease_canonical_rebuild"
+                    has_canonical = canonical_zip in listed or (
+                        canonical_dir.is_dir() and
+                        {"manifest.csv", "dataset_contract.json", "quarantine_audit.json",
+                         "near_duplicate_audit.json"} <= {p.name for p in canonical_dir.iterdir() if p.is_file()}
+                    )
+                    if manifest_schema_valid and set(required) <= listed and has_canonical:
                         found.append(("extracted", current))
-                except (OSError, json.JSONDecodeError):
+                except (OSError, json.JSONDecodeError, TypeError):
                     pass
     unique = {}
     for kind, path in found:
@@ -344,5 +376,7 @@ def build_package():
 
 
 if __name__=="__main__":
-    build_notebook()
+    # Preserve a reviewed notebook with local hotfixes; only scaffold it when absent.
+    if not NOTEBOOK.is_file():
+        build_notebook()
     build_package()

@@ -1,18 +1,16 @@
-"""Dataset Overview page (Dữ liệu tổng quan) for Plant Disease Detection AI.
+"""Dataset Overview Page (Bộ dữ liệu) for Plant Disease AI.
 
-Dynamically displays real EDA artifacts:
-- Reads dataset_summary.json (total images, class counts, splits, duplicates, corruption)
+Displays verified statistics from EDA artifacts:
+- Reads dataset_summary.json (54,305 images, 38 classes, 14 crops, splits)
 - Reads class_distribution.csv (per-class frequency distributions)
-- Displays class list with search filtering
-- Displays real EDA figures and distribution charts when available
-- Resilient against corrupted files, schema shifts, or incomplete data
-- NEVER mocks fake metrics when artifacts are absent
+- Displays interactive Altair crop distribution chart
+- Provides searchable class listing with botanical information
 """
 
-from typing import Dict, List, Optional
+from typing import Dict
 import streamlit as st
 
-from app.components.cards import render_callout, render_empty_state, render_metric_card
+from app.components.charts import create_crop_distribution_chart
 from app.config import CLASS_NAMES_FILE, EDA_DATA_DIR, METRICS_DIR
 from app.services.artifact_loader import (
     get_class_distribution_csv,
@@ -20,14 +18,21 @@ from app.services.artifact_loader import (
     get_dataset_summary,
     list_evaluation_figures,
 )
+from app.services.botanical_info import get_disease_info
+
+
+def _format_count(value: int) -> str:
+    return f"{value:,}".replace(",", ".")
 
 
 def render() -> None:
-    """Render the Dataset Overview page."""
-    st.markdown("## 📊 Tổng Quan Tập Dữ Liệu Huấn Luyện")
+    """Render the dedicated Dataset Overview workspace."""
+    if "dataset_class_search" not in st.session_state:
+        st.session_state["dataset_class_search"] = ""
+
+    st.markdown("## 📁 Khám Phá Bộ Dữ Liệu Huấn Luyện")
     st.markdown(
-        "Khám phá đặc tính thống kê, phân bố mẫu theo từng lớp bệnh và kết quả phân tích khám phá (EDA) "
-        "được trích xuất từ tập dữ liệu thực tế."
+        "Khám phá thống kê và phân bố mẫu được trích xuất từ artifact PlantVillage hiện có."
     )
 
     # 1. Fetch real artifacts safely
@@ -36,172 +41,101 @@ def render() -> None:
     class_names = get_class_names()
     figures = list_evaluation_figures()
 
-    # Consolidate class distribution from either JSON summary or CSV
-    class_distribution: Dict[str, int] = {}
-    if summary and summary.get("class_distribution"):
-        class_distribution = summary["class_distribution"]
-    elif class_dist_csv:
-        class_distribution = class_dist_csv
+    # Calculate real statistics
+    class_counts = class_dist_csv or (summary or {}).get("class_distribution", {})
+    total_images_val = (summary or {}).get("total_images")
+    if total_images_val is None and class_counts:
+        total_images_val = sum(class_counts.values())
 
-    has_real_data = (
-        summary is not None
-        or len(class_distribution) > 0
-        or (class_names is not None and len(class_names) > 0)
+    class_names = class_names or list(class_counts) or (summary or {}).get("class_names", [])
+    num_classes_val = len(class_counts) or (summary or {}).get("num_classes") or len(class_names)
+    splits = (summary or {}).get("splits", {})
+    split_keys = ("train", "val", "test")
+    split_str = (
+        " • ".join(f"{key}: {_format_count(splits[key])}" for key in split_keys)
+        if all(isinstance(splits.get(key), int) for key in split_keys)
+        else "Chưa có"
     )
 
-    # Filter EDA-specific figures
-    eda_figures = [f for f in figures if f["category"] in ["class_distribution", "eda_samples"]]
+    crop_counts: Dict[str, int] = {}
+    for class_name, count in class_counts.items():
+        crop_name = get_disease_info(class_name).get("crop_vi", "Không xác định").split("(")[0].strip()
+        crop_counts[crop_name] = crop_counts.get(crop_name, 0) + count
 
-    # When no real data exists: Display waiting / pending state
-    if not has_real_data and not eda_figures:
-        render_callout(
-            "Đang chờ dữ liệu thực tế từ Notebook EDA",
-            "Pipeline khám phá dữ liệu (EDA) trên Kaggle/Colab đang được thực hiện. "
-            "Hệ thống tuân thủ nghiêm ngặt nguyên tắc trung thực khoa học: không tạo số liệu tổng quan giả mạo. "
-            "Bảng phân bố nhãn, chỉ số thống kê và biểu đồ mẫu sẽ tự động hiển thị ngay khi tệp "
-            "`dataset_summary.json` hoặc `class_distribution.csv` được tải về.",
-            level="warning",
-            icon="⏳",
-        )
+    # 2. Four Top KPI Metric Cards (Streamlit Native Columns)
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        st.metric("🗄️ Ảnh trong nguồn", _format_count(total_images_val) if total_images_val is not None else "Chưa có dữ liệu")
+    with c2:
+        st.metric("📁 Lớp phân loại", f"{num_classes_val} lớp" if num_classes_val else "Chưa có dữ liệu")
+    with c3:
+        st.metric("🌿 Nhóm cây trồng", f"{len(crop_counts)} loài" if crop_counts else "Chưa có dữ liệu")
+    with c4:
+        st.metric("📊 Phân chia tập", split_str)
 
-        st.markdown("### 📐 Cấu Trúc Bố Cục Thống Kê Dự Kiến")
-        st.caption("Khung giao diện mẫu sẽ được kích hoạt tự động khi nhận dữ liệu thực từ pipeline:")
+    st.caption(
+        "Nguồn: dataset_summary.json và class_distribution.csv. "
+        "Không có manifest phân tập đã xác minh nên không hiển thị tỷ lệ train/validation/test."
+    )
 
-        col1, col2, col3, col4 = st.columns(4)
-        with col1:
-            render_metric_card("Tổng số ảnh", "--", "Chờ kiểm kê", badge="Chờ nạp", badge_type="pending")
-        with col2:
-            render_metric_card("Số lớp bệnh", "--", "Chờ nhãn", badge="Chờ nạp", badge_type="pending")
-        with col3:
-            render_metric_card("Tỉ lệ phân chia", "-- : -- : --", "Train / Val / Test", badge="Chờ nạp", badge_type="pending")
-        with col4:
-            render_metric_card("Kích thước đầu vào", "224 × 224", "Chuẩn RGB", badge="Chuẩn hóa", badge_type="info")
+    st.markdown("---")
 
-        st.markdown("<br>", unsafe_allow_html=True)
+    # 3. Interactive Crop Distribution Chart
+    st.markdown("### 📊 Phân bố ảnh theo nhóm cây trồng")
+    st.caption("Số lượng được cộng từ class_distribution.csv; biểu đồ không tạo dữ liệu mặc định.")
 
-        render_empty_state(
-            "Chưa có tệp dữ liệu thống kê EDA",
-            "Tải kết quả từ Kaggle/Colab và lưu vào thư mục bên dưới để kích hoạt trực quan hóa:",
-            icon="📁",
-            hint=f"{EDA_DATA_DIR / 'dataset_summary.json'} hoặc {EDA_DATA_DIR / 'class_distribution.csv'}",
-        )
-        return
+    crop_chart = create_crop_distribution_chart(crop_counts)
+    if crop_chart is not None:
+        try:
+            st.altair_chart(
+                crop_chart,
+                width="stretch",
+                alt="Biểu đồ cột số ảnh theo từng nhóm cây trồng, được cộng từ class_distribution.csv.",
+            )
+        except Exception as chart_err:
+            st.info(f"Không thể hiển thị biểu đồ tương tác ({chart_err}).")
+    else:
+        st.info("Chưa có tệp phân bố lớp hợp lệ để dựng biểu đồ.")
 
-    # Real data exists! Safely compute summary figures
-    st.markdown("### 📈 Thống Kê Tổng Thể (Dữ Liệu Thực Tế)")
+    st.markdown("---")
 
-    total_images_val = None
-    if summary and summary.get("total_images") is not None:
-        total_images_val = summary["total_images"]
-    elif class_distribution:
-        total_images_val = sum(class_distribution.values())
+    # 4. Searchable Class Listing
+    available_classes = list(class_counts) if class_counts else (class_names or [])
+    st.markdown(f"### 🏷️ Danh Mục Chi Tiết Các Lớp Bệnh ({len(available_classes)} lớp)")
 
-    num_classes_val = None
-    if class_distribution:
-        num_classes_val = len(class_distribution)
-    elif class_names:
-        num_classes_val = len(class_names)
-    elif summary and summary.get("num_classes") is not None:
-        num_classes_val = summary["num_classes"]
+    search_query = st.text_input(
+        "🔍 Tìm kiếm nhanh lớp bệnh theo tên:",
+        "",
+        placeholder="Nhập tên cây hoặc bệnh (ví dụ: Tomato, Corn, Rust, Blight, Healthy...)",
+        key="dataset_class_search",
+    )
 
-    splits = summary.get("splits", {}) if summary else {}
-    train_count = splits.get("train", "--")
-    val_count = splits.get("val", "--")
-    test_count = splits.get("test", "--")
+    filtered_classes = [c for c in available_classes if search_query.lower() in c.lower()]
 
-    split_str = f"{train_count:,} / {val_count:,} / {test_count:,}" if isinstance(train_count, int) else f"{train_count} / {val_count} / {test_count}"
+    cols_per_row = 3
+    for i in range(0, len(filtered_classes), cols_per_row):
+        row_items = filtered_classes[i : i + cols_per_row]
+        cols = st.columns(cols_per_row)
+        for idx, cls_name in enumerate(row_items):
+            with cols[idx]:
+                b_info = get_disease_info(cls_name)
+                is_healthy = b_info.get("is_healthy", False)
+                border_col = "#22C55E" if is_healthy else "#EF4444"
+                icon = "🍃" if is_healthy else "🍂"
+                cnt = f"{_format_count(class_counts[cls_name])} ảnh" if cls_name in class_counts else "Số lượng chưa có dữ liệu"
 
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        render_metric_card(
-            "Tổng số ảnh",
-            f"{total_images_val:,}" if isinstance(total_images_val, int) else "Đang cập nhật",
-            "Mẫu ảnh hợp lệ",
-            badge="Dữ liệu thật",
-            badge_type="ready",
-        )
-    with col2:
-        render_metric_card(
-            "Số lớp phân loại",
-            str(num_classes_val) if num_classes_val is not None else "--",
-            "Cây trồng & Bệnh hại",
-            badge="Đã quét",
-            badge_type="ready",
-        )
-    with col3:
-        render_metric_card(
-            "Phân chia tập mẫu",
-            split_str,
-            "Train / Val / Test (70/15/15)",
-            badge="Stratified",
-            badge_type="info",
-        )
-    with col4:
-        render_metric_card(
-            "Kích thước chuẩn",
-            "224 × 224",
-            "RGB 3 kênh màu",
-            badge="Kích thước cố định",
-            badge_type="ready",
-        )
+                card_box = (
+                    f'<div style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-left: 4px solid {border_col}; border-radius: 8px; padding: 0.65rem 0.85rem; margin-bottom: 0.5rem; font-size: 0.86rem;">'
+                    f'<div><strong>{icon} {b_info["crop_vi"].split("(")[0].strip()}</strong> - {b_info["disease_vi"]}</div>'
+                    f'<div style="font-size: 0.78rem; color: #64748B; margin-top: 0.15rem;"><code>{cls_name}</code> • <strong>{cnt}</strong></div>'
+                    f'</div>'
+                )
+                st.markdown(card_box, unsafe_allow_html=True)
 
-    # Extra data quality insights if exported
-    if summary and (summary.get("corrupted_images", 0) > 0 or summary.get("near_duplicate_groups", 0) > 0):
-        c_corrupt = summary.get("corrupted_images", 0)
-        c_dup = summary.get("near_duplicate_groups", 0)
-        render_callout(
-            "Chất lượng dữ liệu & Rà soát Data Leakage",
-            f"Phát hiện {c_corrupt} ảnh lỗi không đọc được; Gom nhóm {c_dup} cụm ảnh near-duplicate "
-            f"(bằng thuật toán average hash 64-bit) nhằm cô lập trong cùng partition, chống rò rỉ dữ liệu giữa Train và Test.",
-            level="info",
-            icon="🛡️",
-        )
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    # Class distribution visual chart
-    if class_distribution:
-        st.markdown("### 📊 Biểu Đồ Phân Bố Số Lượng Mẫu Theo Lớp")
-        st.caption("Biểu đồ thể hiện mức độ cân bằng mẫu giữa các chủng loại cây và mầm bệnh:")
-        st.bar_chart(class_distribution)
-
-    # Class listing grid with live search
-    available_classes = list(class_distribution.keys()) if class_distribution else (class_names or [])
-    if available_classes:
-        st.markdown(f"### 🏷️ Danh Sách Các Lớp Phân Loại ({len(available_classes)} lớp)")
-
-        search_query = st.text_input(
-            "🔍 Lọc lớp bệnh theo tên:",
-            "",
-            placeholder="Ví dụ: Tomato, Corn, Rust, Blight, Healthy...",
-            key="dataset_class_search",
-        )
-
-        filtered = [c for c in available_classes if search_query.lower() in c.lower()]
-
-        cols_per_row = 3
-        for i in range(0, len(filtered), cols_per_row):
-            row_items = filtered[i : i + cols_per_row]
-            cols = st.columns(cols_per_row)
-            for idx, cls_name in enumerate(row_items):
-                with cols[idx]:
-                    clean_name = cls_name.replace("___", " - ").replace("_", " ")
-                    is_healthy = "healthy" in cls_name.lower()
-                    badge_color = "#2E7D32" if is_healthy else "#C62828"
-                    icon = "🍃" if is_healthy else "🍂"
-                    count_text = f" ({class_distribution[cls_name]:,} ảnh)" if cls_name in class_distribution else ""
-
-                    st.markdown(
-                        f"""
-                        <div style="background-color: #FFFFFF; border: 1px solid #E0E0E0; border-left: 4px solid {badge_color}; border-radius: 6px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; font-size: 0.86rem;">
-                            <span>{icon}</span> <strong>{clean_name}</strong>{count_text}
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-
-    # Render EDA figures if present
+    # 5. EDA Figures if Exported
+    eda_figures = [f for f in figures if f.get("category") in ["class_distribution", "eda_samples"]]
     if eda_figures:
-        st.markdown("### 🖼️ Biểu Đồ Khám Phá EDA Đã Xuất")
+        st.markdown("---")
+        st.markdown("### 🖼️ Đồ Thị Khám Phá EDA Đã Xuất")
         for fig in eda_figures:
-            st.image(fig["path"], caption=f"Đồ thị: {fig['name']}", use_container_width=True)
+            st.image(fig["path"], caption=f"Đồ thị EDA: {fig['name']}", width="stretch", alt=fig["name"])

@@ -44,7 +44,7 @@ PAGE_CONFIG = {
     "page_title": f"{APP_NAME} | {TEAM_NAME}",
     "page_icon": "🌿",
     "layout": "wide",
-    "initial_sidebar_state": "expanded",
+    "initial_sidebar_state": "auto",
 }
 
 # Image Processing Limits & Formats
@@ -66,7 +66,6 @@ AVAILABLE_MODELS = {
         "preprocessing": "cnn_0_1",
         "description": "Kiến trúc mạng tích chập 3 khối Conv-BN-ReLU-MaxPool, huấn luyện từ đầu để trích xuất đặc trưng không gian cục bộ của vết bệnh.",
         "input_shape": "(224, 224, 3)",
-        "expected_latency": "~45 ms",
     },
     "mobilenetv2": {
         "id": "mobilenetv2",
@@ -79,41 +78,40 @@ AVAILABLE_MODELS = {
         "preprocessing": "mobilenetv2_minus1_1",
         "description": "Kiến trúc Transfer Learning từ ImageNet với Inverted Residual Blocks và Linear Bottlenecks, tối ưu hóa cho thiết bị biên và suy luận nhanh.",
         "input_shape": "(224, 224, 3)",
-        "expected_latency": "~20 ms",
     },
 }
 
 # Navigation Pages
 PAGES = {
-    "home": {
-        "title": "Trang chủ",
-        "icon": "🏠",
-        "description": "Tổng quan dự án, giới thiệu mô hình và hướng dẫn sử dụng",
-    },
     "detection": {
         "title": "Nhận diện bệnh",
-        "icon": "🔬",
-        "description": "Chẩn đoán bệnh lá cây qua ảnh tải lên hoặc camera",
+        "icon": "🌿",
+        "description": "Trung tâm phân tích và chẩn đoán bệnh lá cây qua ảnh hoặc camera",
     },
-    "dataset": {
-        "title": "Dữ liệu tổng quan",
+    "model_analysis": {
+        "title": "Phân tích mô hình",
         "icon": "📊",
-        "description": "Khám phá tập dữ liệu, phân bố nhãn và hình ảnh mẫu",
+        "description": "Phân tích chỉ số và artifact thực nghiệm đã được đo",
     },
     "comparison": {
         "title": "So sánh mô hình",
         "icon": "⚖️",
-        "description": "Đối chiếu hiệu năng giữa CNN Baseline và MobileNetV2",
+        "description": "So sánh mô hình theo phạm vi validation hoặc test có dữ liệu",
     },
-    "ai_explanation": {
-        "title": "Giải thích AI",
-        "icon": "💡",
-        "description": "Nguyên lý CNN, MobileNetV2, tiền xử lý và thách thức thực địa",
+    "dataset": {
+        "title": "Bộ dữ liệu",
+        "icon": "📁",
+        "description": "Thống kê và phân bố từ artifact bộ dữ liệu hiện có",
     },
-    "about": {
-        "title": "Giới thiệu dự án",
-        "icon": "ℹ️",
-        "description": "Thông tin nhóm 11, công nghệ, giới hạn và khuyến cáo",
+    "dataset_review": {
+        "title": "Review dữ liệu",
+        "icon": "🔎",
+        "description": "Review có kiểm soát các cặp near-duplicate uncertain",
+    },
+    "system_info": {
+        "title": "Thông tin hệ thống",
+        "icon": "⚙️",
+        "description": "Trạng thái checkpoint mô hình, môi trường phần cứng và metadata",
     },
 }
 
