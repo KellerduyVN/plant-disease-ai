@@ -43,7 +43,7 @@ APP_VERSION = "0.5.0-sprint05"
 PAGE_CONFIG = {
     "page_title": f"{APP_NAME} | {TEAM_NAME}",
     "page_icon": "🌿",
-    "layout": "wide",
+    "layout": "centered",
     "initial_sidebar_state": "auto",
 }
 
@@ -86,32 +86,7 @@ PAGES = {
     "detection": {
         "title": "Nhận diện bệnh",
         "icon": "🌿",
-        "description": "Trung tâm phân tích và chẩn đoán bệnh lá cây qua ảnh hoặc camera",
-    },
-    "model_analysis": {
-        "title": "Phân tích mô hình",
-        "icon": "📊",
-        "description": "Phân tích chỉ số và artifact thực nghiệm đã được đo",
-    },
-    "comparison": {
-        "title": "So sánh mô hình",
-        "icon": "⚖️",
-        "description": "So sánh mô hình theo phạm vi validation hoặc test có dữ liệu",
-    },
-    "dataset": {
-        "title": "Bộ dữ liệu",
-        "icon": "📁",
-        "description": "Thống kê và phân bố từ artifact bộ dữ liệu hiện có",
-    },
-    "dataset_review": {
-        "title": "Review dữ liệu",
-        "icon": "🔎",
-        "description": "Review có kiểm soát các cặp near-duplicate uncertain",
-    },
-    "system_info": {
-        "title": "Thông tin hệ thống",
-        "icon": "⚙️",
-        "description": "Trạng thái checkpoint mô hình, môi trường phần cứng và metadata",
+        "description": "Tải ảnh lá và nhận chẩn đoán bệnh",
     },
 }
 

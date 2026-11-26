@@ -154,7 +154,11 @@ def _filter_preliminary_uncertain(validation, contract_path, dataset_root, audit
                     target.relative_to(root)
                 except ValueError as exc:
                     raise ValueError(f"PRELIMINARY_AUDIT_PATH_ESCAPE: {relative}") from exc
-                if not target.is_file() or target.parent.name != label:
+                relative_parts = PurePosixPath(relative).parts
+                actual_label = target.parent.name
+                if len(relative_parts) >= 3:
+                    actual_label = f"{relative_parts[-3]}___{relative_parts[-2]}"
+                if not target.is_file() or actual_label != label:
                     raise ValueError(f"PRELIMINARY_AUDIT_SOURCE_MISMATCH: {relative} / {label}")
                 manifest_row = rows_by_path.get(relative)
                 if manifest_row is not None and manifest_row["label"] != label:

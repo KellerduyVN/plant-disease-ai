@@ -11,6 +11,19 @@ from src.data import eda_scan
 
 
 class EdaScanTests(unittest.TestCase):
+    def test_fast_inventory_names_nested_crop_class_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tomato_corn"
+            (root / "Corn" / "healthy").mkdir(parents=True)
+            (root / "Tomato" / "Early_blight").mkdir(parents=True)
+            Image.new("RGB", (20, 12), (30, 150, 40)).save(root / "Corn" / "healthy" / "one.jpg")
+            Image.new("RGB", (20, 12), (150, 30, 40)).save(root / "Tomato" / "Early_blight" / "one.jpg")
+
+            inventory = eda_scan.fast_inventory(root, logger=None)
+
+            self.assertEqual(inventory["class_names"], ["Corn___healthy", "Tomato___Early_blight"])
+            self.assertEqual(inventory["total_images"], 2)
+
     def _dataset(self, root):
         for variant in ("color", "grayscale", "segmented"):
             (root / variant / "Apple___healthy").mkdir(parents=True)

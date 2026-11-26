@@ -47,7 +47,34 @@
   padding-bottom: 2rem !important;
   padding-left: 2rem !important;
   padding-right: 2rem !important;
-  max-width: 1600px !important;
+  max-width: 760px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* Single-column diagnosis workspace: keep every existing control aligned. */
+.main [data-testid="stFileUploader"],
+.main [data-testid="stImage"],
+.main .stButton,
+.main [data-testid="stAlert"],
+.main [data-testid="stMetric"] {
+  width: 100% !important;
+}
+
+.main h1 {
+  margin-bottom: 0.35rem !important;
+  letter-spacing: -0.02em;
+}
+
+.main h2, .main h3 {
+  margin-top: 1.35rem !important;
+  margin-bottom: 0.65rem !important;
+}
+
+.main [data-testid="stImage"] img {
+  display: block;
+  margin: 0 auto;
+  border-radius: 10px;
 }
 
 /* ==========================================================================

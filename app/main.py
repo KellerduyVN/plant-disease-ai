@@ -5,29 +5,39 @@ Sprint 05: Complete Frontend Redesign matching target AI Dashboard reference
 """
 
 import sys
+import os
 from pathlib import Path
-import streamlit as st
 
 # Ensure project root is in sys.path for clean imports
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from app.components.footer import render_footer
-from app.components.header import render_header
-from app.components.sidebar import render_sidebar
+# Streamlit's Windows runner can spawn the script with the base Python
+# executable. Make the repository virtualenv's packages and native DLLs
+# available before any ML module is imported.
+VENV_DIR = ROOT_DIR / ".venv"
+VENV_SITE = VENV_DIR / "Lib" / "site-packages"
+VENV_SCRIPTS = VENV_DIR / "Scripts"
+if VENV_SITE.is_dir() and str(VENV_SITE) not in sys.path:
+    sys.path.insert(0, str(VENV_SITE))
+if os.name == "nt" and hasattr(os, "add_dll_directory"):
+    for dll_dir in (VENV_SCRIPTS, Path(sys.base_prefix)):
+        if dll_dir.is_dir():
+            try:
+                os.add_dll_directory(str(dll_dir))
+            except OSError:
+                pass
+
+try:
+    import tensorflow as _tensorflow_runtime
+except ImportError:
+    _tensorflow_runtime = None
+
+import streamlit as st
+
 from app.config import PAGE_CONFIG, STYLE_CSS_FILE
-from app.pages import (
-    about,
-    ai_explanation,
-    dataset_overview,
-    dataset_review,
-    detection,
-    home,
-    model_analysis,
-    model_comparison,
-    system_info,
-)
+from app.pages import detection
 
 
 def load_custom_css() -> None:
@@ -71,8 +81,6 @@ def apply_presentation_mode_css() -> None:
 
 def init_session_state() -> None:
     """Initialize necessary Streamlit session state variables."""
-    if "selected_page" not in st.session_state:
-        st.session_state["selected_page"] = "detection"
     if "presentation_mode" not in st.session_state:
         st.session_state["presentation_mode"] = False
     if "active_image" not in st.session_state:
@@ -97,40 +105,12 @@ def main() -> None:
     # 3. Initialize Session State
     init_session_state()
 
-    # 4. Render Sidebar & Handle Page Selection
-    chosen_page = render_sidebar(st.session_state["selected_page"])
-    if chosen_page != st.session_state["selected_page"]:
-        st.session_state["selected_page"] = chosen_page
-        st.rerun()
-
-    current_page = st.session_state["selected_page"]
-
-    # 5. Route to Selected Page
+    # 4. Render the single diagnosis workspace.
     try:
-        if current_page in ["detection", "home"]:
-            _, _, analyze_clicked = render_header()
-            st.session_state["run_inference_requested"] = analyze_clicked
-            detection.render()
-        elif current_page in ["model_analysis", "ai_explanation"]:
-            model_analysis.render()
-        elif current_page == "comparison":
-            model_comparison.render()
-        elif current_page == "dataset":
-            dataset_overview.render()
-        elif current_page == "dataset_review":
-            dataset_review.render()
-        elif current_page in ["system_info", "about"]:
-            system_info.render()
-        else:
-            _, _, analyze_clicked = render_header()
-            st.session_state["run_inference_requested"] = analyze_clicked
-            detection.render()
+        detection.render()
     except Exception as exc:
         st.error(f"❌ Đã xảy ra lỗi khi hiển thị giao diện: {str(exc)}")
         st.caption("Chi tiết lỗi đã được ghi nhận. Vui lòng làm mới trang hoặc liên hệ nhóm phát triển.")
-
-    # 6. Render Footer
-    render_footer()
 
 
 if __name__ == "__main__":

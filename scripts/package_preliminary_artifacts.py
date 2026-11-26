@@ -44,7 +44,9 @@ def _read_json(path: Path):
         raise ValueError(f"INVALID_JSON: {path}: {exc}") from exc
 
 
-def validate_source_bundle(manifest_dir, uncertain_audit_path):
+def validate_source_bundle(manifest_dir, uncertain_audit_path, *, expected_classes=38,
+                           expected_uncertain=None, expected_same_label=None,
+                           expected_cross_label=None):
     manifest_dir = Path(manifest_dir).resolve()
     uncertain_audit_path = Path(uncertain_audit_path).resolve()
     missing = [name for name in FILES if not (manifest_dir / name).is_file()]
@@ -69,7 +71,7 @@ def validate_source_bundle(manifest_dir, uncertain_audit_path):
     names = contract.get("class_names")
     mapping = contract.get("class_to_index")
     expected_mapping = {name: index for index, name in enumerate(names or [])}
-    if len(expected_mapping) != 38 or mapping != expected_mapping:
+    if len(expected_mapping) != expected_classes or mapping != expected_mapping:
         raise ValueError("CANONICAL_CLASS_MAPPING_INVALID")
     if len(rows) != int(contract.get("manifest_sample_count", -1)):
         raise ValueError("MANIFEST_ROW_COUNT_MISMATCH")
@@ -119,17 +121,19 @@ def validate_source_bundle(manifest_dir, uncertain_audit_path):
         raise ValueError("EXHAUSTIVE_UNCERTAIN_AUDIT_INVALID")
     counts = uncertain.get("counts") or {}
     samples = uncertain.get("samples") or {}
-    if (counts.get("uncertain") != 1580
-            or len(samples.get("uncertain_same_label", [])) != 1477
-            or len(samples.get("uncertain_cross_label", [])) != 103):
+    if expected_uncertain is not None and counts.get("uncertain") != expected_uncertain:
+        raise ValueError("EXHAUSTIVE_UNCERTAIN_AUDIT_COUNTS_MISMATCH")
+    if expected_same_label is not None and len(samples.get("uncertain_same_label", [])) != expected_same_label:
+        raise ValueError("EXHAUSTIVE_UNCERTAIN_AUDIT_COUNTS_MISMATCH")
+    if expected_cross_label is not None and len(samples.get("uncertain_cross_label", [])) != expected_cross_label:
         raise ValueError("EXHAUSTIVE_UNCERTAIN_AUDIT_COUNTS_MISMATCH")
     return {"manifest_dir": manifest_dir, "uncertain_audit_path": uncertain_audit_path,
             "contract": contract, "quarantine_sha256": contract["quarantine_audit_sha256"],
             "near_audit_sha256": contract["near_duplicate_audit_sha256"]}
 
 
-def package_artifacts(manifest_dir, uncertain_audit_path, output_dir):
-    validated = validate_source_bundle(manifest_dir, uncertain_audit_path)
+def package_artifacts(manifest_dir, uncertain_audit_path, output_dir, **validation_options):
+    validated = validate_source_bundle(manifest_dir, uncertain_audit_path, **validation_options)
     output_dir = Path(output_dir).resolve()
     if output_dir.exists():
         raise FileExistsError(f"Refusing to overwrite existing artifact bundle: {output_dir}")
@@ -152,8 +156,16 @@ def main(argv=None):
                         help="Exhaustive cache-verified Sprint 08D all_uncertain.json")
     parser.add_argument("--output", type=Path, required=True,
                         help="New output directory; existing directories are never overwritten")
+    parser.add_argument("--expected-classes", type=int, default=38)
+    parser.add_argument("--expected-uncertain", type=int)
+    parser.add_argument("--expected-same-label", type=int)
+    parser.add_argument("--expected-cross-label", type=int)
     args = parser.parse_args(argv)
-    package_artifacts(args.manifest_dir, args.uncertain_audit, args.output)
+    package_artifacts(args.manifest_dir, args.uncertain_audit, args.output,
+                      expected_classes=args.expected_classes,
+                      expected_uncertain=args.expected_uncertain,
+                      expected_same_label=args.expected_same_label,
+                      expected_cross_label=args.expected_cross_label)
     return 0
 
 

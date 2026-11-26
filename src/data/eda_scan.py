@@ -59,6 +59,16 @@ def _has_class_image_structure(path):
     return class_dirs > 0
 
 
+def _label_from_relative(relative):
+    """Return a stable label for direct class trees and crop/class trees."""
+    parts = Path(relative).parts
+    if len(parts) < 2:
+        return None
+    if len(parts) >= 3:
+        return f"{parts[-3]}___{parts[-2]}"
+    return parts[-2]
+
+
 def _color_branches(base, *, max_depth=6):
     """Find directories named color using bounded directory-only traversal."""
     base = Path(base)
@@ -243,7 +253,9 @@ def fast_inventory(root, logger=print, progress_every=5000):
                         relative = Path(entry.path).relative_to(root)
                         if len(relative.parts) < 2:
                             continue
-                        label = relative.parts[-2]
+                        label = _label_from_relative(relative)
+                        if label is None:
+                            continue
                         counts[label] += 1
                         image_count += 1
                         samples.setdefault(label, entry.path)
@@ -677,7 +689,9 @@ def deep_scan(inventory, logger=print, progress_every=1000, max_hamming=5,
                         if entry.is_file(follow_symlinks=False):
                             relative = Path(entry.path).relative_to(root)
                             if len(relative.parts) >= 2:
-                                paths.append((entry.path, relative.parts[-2]))
+                                label = _label_from_relative(relative)
+                                if label is not None:
+                                    paths.append((entry.path, label))
                     elif entry.is_dir(follow_symlinks=False):
                         stack.append(Path(entry.path))
                     if progress_every and entries_seen % (progress_every * 5) == 0:

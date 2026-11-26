@@ -2,6 +2,8 @@
 from __future__ import annotations
 import json
 import re
+import os
+import sys
 from pathlib import Path
 from typing import Any
 import numpy as np
@@ -10,9 +12,30 @@ from src.data.preprocessing import IMAGE_SIZE, load_rgb_image, preprocess_image
 
 MODEL_ROOT = Path(__file__).resolve().parents[2] / "artifacts" / "models"
 MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-PREPROCESSING = {"cnn_0_1": "cnn", "mobilenetv2_minus1_1": "mobilenetv2"}
+PREPROCESSING = {
+    "cnn_0_1": "cnn",
+    "mobilenetv2_minus1_1": "mobilenetv2",
+    "mobilenetv2_embedded": "embedded_mobilenetv2",
+}
 SUPPORTED_MODELS = {"cnn", "mobilenetv2"}
 _MODEL_CACHE: dict[str, Any] = {}
+
+
+def _ensure_tensorflow_runtime() -> None:
+    """Make the repository TensorFlow runtime visible to Streamlit child processes."""
+    project_root = Path(__file__).resolve().parents[2]
+    venv = project_root / ".venv"
+    site_packages = venv / "Lib" / "site-packages"
+    scripts = venv / "Scripts"
+    if site_packages.is_dir() and str(site_packages) not in sys.path:
+        sys.path.insert(0, str(site_packages))
+    if os.name == "nt" and hasattr(os, "add_dll_directory"):
+        for dll_dir in (scripts, Path(sys.base_prefix)):
+            if dll_dir.is_dir():
+                try:
+                    os.add_dll_directory(str(dll_dir))
+                except OSError:
+                    pass
 
 
 def _response(model_name, message, *, label=None, confidence=None, top_k=None):
@@ -66,9 +89,13 @@ def _load_model(path, cache_key):
     if cache_key in _MODEL_CACHE:
         return _MODEL_CACHE[cache_key]
     try:
+        _ensure_tensorflow_runtime()
         from tensorflow.keras.models import load_model
     except ImportError as exc:
-        raise RuntimeError("TensorFlow is unavailable; cannot load .keras weights in this environment") from exc
+        raise RuntimeError(
+            "TensorFlow is unavailable; cannot load .keras weights in this environment "
+            f"(python={sys.executable}; cause={exc})"
+        ) from exc
     model = load_model(path, compile=False)
     _MODEL_CACHE[cache_key] = model
     return model
@@ -105,13 +132,17 @@ def predict(image, model_name, top_k=3, *, model_dir=None):
         if not metadata_path.is_file():
             return _response(model_name, f"Model metadata not found: {metadata_path}")
         metadata = _load_metadata(metadata_path)
-        expected_preprocessing = "cnn_0_1" if model_name == "cnn" else "mobilenetv2_minus1_1"
-        if metadata["preprocessing"] != expected_preprocessing:
+        expected_preprocessing = {"cnn": {"cnn_0_1"},
+                                  "mobilenetv2": {"mobilenetv2_minus1_1", "mobilenetv2_embedded"}}[model_name]
+        if metadata["preprocessing"] not in expected_preprocessing:
             return _response(model_name, "Model preprocessing does not match the selected model")
         if metadata.get("model_name") not in (None, model_name):
             return _response(model_name, "Model metadata model_name does not match selected model")
         rgb = _to_rgb(image)
-        tensor = preprocess_image(rgb, PREPROCESSING[metadata["preprocessing"]])[None, ...]
+        if metadata["preprocessing"] == "mobilenetv2_embedded":
+            tensor = rgb.astype(np.float32)[None, ...]
+        else:
+            tensor = preprocess_image(rgb, PREPROCESSING[metadata["preprocessing"]])[None, ...]
         model = _load_model(model_path, str(model_path.resolve()))
         model_input_shape = getattr(model, "input_shape", None)
         if model_input_shape is not None and list(model_input_shape[-3:]) != [224, 224, 3]:

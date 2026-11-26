@@ -1,0 +1,99 @@
+{
+  "Corn/Cercospora_leaf_spot Gray_leaf_spot": {
+    "precision": 0.9,
+    "recall": 0.7864077669902912,
+    "f1-score": 0.8393782383419689,
+    "support": 103.0
+  },
+  "Corn/Common_rust_": {
+    "precision": 0.9834710743801653,
+    "recall": 0.99581589958159,
+    "f1-score": 0.9896049896049897,
+    "support": 239.0
+  },
+  "Corn/Northern_Leaf_Blight": {
+    "precision": 0.8857142857142857,
+    "recall": 0.9441624365482234,
+    "f1-score": 0.914004914004914,
+    "support": 197.0
+  },
+  "Corn/healthy": {
+    "precision": 0.9956896551724138,
+    "recall": 0.9914163090128756,
+    "f1-score": 0.9935483870967742,
+    "support": 233.0
+  },
+  "Tomato/Bacterial_spot": {
+    "precision": 0.8487394957983193,
+    "recall": 0.9483568075117371,
+    "f1-score": 0.8957871396895787,
+    "support": 426.0
+  },
+  "Tomato/Early_blight": {
+    "precision": 0.803921568627451,
+    "recall": 0.615,
+    "f1-score": 0.6968838526912181,
+    "support": 200.0
+  },
+  "Tomato/Late_blight": {
+    "precision": 0.8914141414141414,
+    "recall": 0.9240837696335078,
+    "f1-score": 0.9074550128534704,
+    "support": 382.0
+  },
+  "Tomato/Leaf_Mold": {
+    "precision": 0.9289940828402367,
+    "recall": 0.8219895287958116,
+    "f1-score": 0.8722222222222222,
+    "support": 191.0
+  },
+  "Tomato/Septoria_leaf_spot": {
+    "precision": 0.8490566037735849,
+    "recall": 0.8873239436619719,
+    "f1-score": 0.8677685950413223,
+    "support": 355.0
+  },
+  "Tomato/Spider_mites Two-spotted_spider_mite": {
+    "precision": 0.8742690058479532,
+    "recall": 0.8898809523809523,
+    "f1-score": 0.8820058997050148,
+    "support": 336.0
+  },
+  "Tomato/Target_Spot": {
+    "precision": 0.8492063492063492,
+    "recall": 0.7615658362989324,
+    "f1-score": 0.8030018761726079,
+    "support": 281.0
+  },
+  "Tomato/Tomato_Yellow_Leaf_Curl_Virus": {
+    "precision": 0.9849906191369606,
+    "recall": 0.9794776119402985,
+    "f1-score": 0.9822263797942001,
+    "support": 1072.0
+  },
+  "Tomato/Tomato_mosaic_virus": {
+    "precision": 0.9436619718309859,
+    "recall": 0.8933333333333333,
+    "f1-score": 0.9178082191780822,
+    "support": 75.0
+  },
+  "Tomato/healthy": {
+    "precision": 0.9351032448377581,
+    "recall": 0.9937304075235109,
+    "f1-score": 0.9635258358662614,
+    "support": 319.0
+  },
+  "accuracy": 0.9151735087321388,
+  "macro avg": {
+    "precision": 0.9053022927557575,
+    "recall": 0.8880389002295025,
+    "f1-score": 0.894658683018759,
+    "support": 4409.0
+  },
+  "weighted avg": {
+    "precision": 0.914791424956434,
+    "recall": 0.9151735087321388,
+    "f1-score": 0.9135754236066999,
+    "support": 4409.0
+  }
+}
